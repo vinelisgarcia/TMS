@@ -81,7 +81,7 @@ const ROUTE = '44444444-4444-4444-8444-444444444444';
       select set_config('request.jwt.claims','{}',false);
     `);
     await db.exec(read('supabase/migrations/0008_session_sync.sql'));
-    await db.exec(read('supabase/migrations/20261130164001_improve_sync_save_timeout.sql'));
+    await db.exec(read('supabase/migrations/20261130164534_improve_sync_save_timeout.sql'));
     assert.equal(await scalar("select 'statement_timeout=45s'=any(proconfig) as result from pg_proc where oid='public.tms_save_snapshot(bigint,jsonb)'::regprocedure"),true);
     check('migration executes on deployed schema and creates revision publication');
     assert.equal(await scalar("select count(*)::integer as result from pg_publication_tables where pubname='supabase_realtime' and tablename='tms_sync_state'"), 1);
