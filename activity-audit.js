@@ -80,7 +80,15 @@
  const anchorClick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(...args){const result=anchorClick.apply(this,args);if(this.download&&/\.(xlsx?|csv|pdf)$/i.test(this.download)&&user)action(moduleId(),/\.pdf$/i.test(this.download)?'exportar_pdf':'exportar_excel');return result;};
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(user){action('auditoriaSistema','visita');refreshChanges();}else start();refreshUI();}});
  window.addEventListener('online',()=>{if(user)refreshChanges();else start();});
- new MutationObserver(records=>{for(const record of records)if(record.target.open&&user&&record.target.id!=='mobileModuleDialog')action(moduleId(),'consultar_detalle');}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+ // Responsive layout opens every calendar-card <details> programmatically.
+ // Those layout mutations are not user activity and can generate hundreds of
+ // simultaneous database writes. Record real summary clicks instead.
+ document.addEventListener('click',event=>{
+  const summary=event.target.closest?.('summary'),details=summary?.parentElement;
+  if(user&&details?.tagName==='DETAILS'&&!details.open)action(moduleId(),'consultar_detalle');
+ },true);
+ // Dialogs are opened by application handlers and have no <summary> click.
+ new MutationObserver(records=>{for(const record of records)if(record.target.tagName==='DIALOG'&&record.target.open&&user&&record.target.id!=='mobileModuleDialog')action(moduleId(),'consultar_detalle');}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
  client()?.auth.onAuthStateChange?.((event)=>{if(event==='SIGNED_OUT')reset();});
  const toasts=document.createElement('aside');toasts.id='activityToasts';toasts.setAttribute('aria-label','Cambios guardados');document.body.appendChild(toasts);
  window.TMSActivity={action,refreshUI,refreshChanges,start};refreshUI();
