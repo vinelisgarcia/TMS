@@ -29,6 +29,23 @@
     const storage = options.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
     const tabStorage = options.sessionStorage || (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
     const namespace = options.namespace || '';
+    const codec = options.backupCodec || (typeof globalThis === 'object' ? globalThis.fflate : null);
+    function encodeBackup(value) {
+      const json = JSON.stringify(value);
+      if (!codec || typeof btoa !== 'function') return json;
+      const bytes = codec.zlibSync(codec.strToU8(json), {level:1});
+      let binary = '';
+      for (let i=0; i<bytes.length; i+=32768) binary += String.fromCharCode(...bytes.subarray(i,i+32768));
+      return 'z1:' + btoa(binary);
+    }
+    function decodeBackup(raw) {
+      if (!raw) return null;
+      if (!raw.startsWith('z1:')) return JSON.parse(raw);
+      if (!codec || typeof atob !== 'function') throw new Error('No se puede leer el respaldo comprimido.');
+      const binary=atob(raw.slice(3)), bytes=new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
+      return JSON.parse(codec.strFromU8(codec.unzlibSync(bytes)));
+    }
     const getSnapshotRpc = options.getSnapshotRpc || 'tms_get_snapshot';
     const saveSnapshotRpc = options.saveSnapshotRpc || 'tms_save_snapshot';
     const realtimeTable = options.realtimeTable || 'tms_sync_state';
@@ -41,21 +58,25 @@
     const key = (instance) => (namespace ? namespace + '_pending:' : 'tms_alvarez_sync_pending:') + (user ? user.id : '') + ':' + (instance || instanceId);
     const pointerKey = () => (namespace ? namespace + '_instance:' : 'tms_sync_instance:') + (user ? user.id : '');
     const hasDraft = () => !!(options.hasDraft && options.hasDraft());
-    function getState() { return {userId:user && user.id, revision, remoteRevision, dirty, draft:hasDraft(), conflict, saving:!!saving || phase === 'saving', phase, error:lastError || storageError}; }
+    function getState() { return {userId:user && user.id, revision, remoteRevision, dirty, draft:hasDraft(), conflict, saving:!!saving || phase === 'saving', phase, error:lastError, storageError}; }
     function status(next, error) {
       phase = next;
       lastError = error ? error.message || String(error) : null;
       if (options.onStatus) options.onStatus(getState());
     }
     function readPending() {
-      try { return storage && JSON.parse(storage.getItem(key()) || (previousInstance && storage.getItem(key(previousInstance))) || 'null'); }
-      catch (_) { return null; }
+      let raw;
+      try { raw = storage && (storage.getItem(key()) || (previousInstance && storage.getItem(key(previousInstance)))); return decodeBackup(raw); }
+      catch (_) {
+        if (raw && raw.startsWith('z1:')) throw new Error('No se pudo leer el respaldo local. Mantén la pestaña abierta y reintenta.');
+        return null;
+      }
     }
     function persist() {
       if (!storage || !user || !base) return;
       try {
         if (!dirty && !hasDraft()) storage.removeItem(key());
-        else storage.setItem(key(), JSON.stringify(exportPending()));
+        else storage.setItem(key(), encodeBackup(exportPending()));
         if (tabStorage) tabStorage.setItem(pointerKey(),instanceId);
         storageError = null;
       } catch (error) {
@@ -182,7 +203,7 @@
       // offline reloads must not move the tab pointer past its only backup.
       if (pending && pending.userId === user.id && pending.base && pending.payload && storage) {
         try {
-          storage.setItem(key(),JSON.stringify(pending));
+          storage.setItem(key(),encodeBackup(pending));
           if (tabStorage) tabStorage.setItem(pointerKey(),instanceId);
         } catch (error) { storageError = 'No se pudo actualizar el respaldo local: ' + error.message; }
       }

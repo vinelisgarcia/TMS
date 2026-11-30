@@ -5683,15 +5683,17 @@
       panel.style.cssText = 'padding:12px 18px;background:#fff4d6;border-bottom:1px solid #e0ba61;color:#493300;font-size:13px;';
       const layout = document.getElementById('mainLayout'); if (layout) layout.before(panel);
     }
-    panel.hidden = !['conflict','offline'].includes(state.phase) && !state.error;
+    panel.hidden = !['conflict','offline'].includes(state.phase) && !state.error && !state.storageError;
     if (!panel.hidden) {
       panel.replaceChildren();
       const textNode = document.createElement('span');
-      textNode.textContent = state.draft
-        ? 'Hay una actualización compartida pendiente. Termina o cancela el formulario para conservar lo que estás escribiendo antes de actualizar.'
-        : state.conflict
+      textNode.textContent = state.conflict
         ? 'Otra sesión guardó cambios. Tus cambios locales siguen conservados. Descárgalos para revisarlos antes de cargar la versión compartida.'
-        : 'No se pudo completar la sincronización. ' + (state.error || 'Se reintentará al recuperar la conexión.');
+        : state.phase === 'offline' || state.error
+        ? 'No se pudo completar la sincronización. ' + (state.error || 'Se reintentará al recuperar la conexión.')
+        : state.storageError
+        ? 'No se pudo crear el respaldo en este dispositivo. Descarga tus cambios y mantén la pestaña abierta hasta confirmar que se han sincronizado.'
+        : 'Hay una actualización compartida pendiente. Termina o cancela el formulario para conservar lo que estás escribiendo antes de actualizar.';
       panel.appendChild(textNode);
       if (state.dirty || state.draft) {
         const backup = document.createElement('button'); backup.className='btn btn-outline btn-sm'; backup.textContent='Descargar mis cambios'; backup.addEventListener('click',downloadPendingChanges); panel.appendChild(backup);

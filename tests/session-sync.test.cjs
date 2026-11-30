@@ -114,6 +114,7 @@ function session(db, options = {}) {
     applySnapshot: async snapshot => { tables = copy(snapshot.tables); },
     onStatus: state => status.push(copy(state)),
     storage: options.storage || storage(),
+    backupCodec: options.backupCodec,
     sessionStorage: tabStorage,
     sessionId: options.sessionId,
     hasDraft: () => draft,
@@ -426,4 +427,19 @@ test('a stalled initial snapshot times out, ignores the late response, and can r
  await assert.rejects(a.controller.start(user('a')),/tardó demasiado/);assert.equal(a.controller.getState().phase,'offline');assert.equal(a.controller.getState().revision,null);
  db.db.tables.tms_order_lines[0].metadata.incidencia='LATEST';db.db.revision++;release();await tick();assert.equal(a.controller.getState().revision,null);
  db.setBeforeGet(null);await a.controller.start(user('a'));assert.equal(a.controller.getState().revision,2);assert.equal(a.tables.tms_order_lines[0].metadata.incidencia,'LATEST');assert.equal(db.saves().length,0);
+});
+
+test('compressed backup fits browser quota and restores large offline edits across sessions', async t => {
+  const codec=require('../vendor/fflate-0.8.2.min.js'), initial=initialTables();
+  initial.tms_settings[0].valor.largeHistory=Array.from({length:18000},(_,i)=>({id:i,cliente:'CLIENTE PRUEBA',descripcion:'Registro histórico de ruta',estado:'Pendiente'}));
+  const db=server(initial), disk=storage(), originalSet=disk.setItem;
+  disk.setItem=(key,value)=>{const used=[...disk.values].filter(([k])=>k!==key).reduce((n,[k,v])=>n+2*(k.length+v.length),0);if(used+2*(key.length+String(value).length)>5*1024*1024)throw Object.assign(new Error('quota'),{name:'QuotaExceededError'});originalSet(key,value);};
+  const tab=storage(),first=session(db,{storage:disk,sessionStorage:tab,backupCodec:codec});t.after(first.controller.stop);
+  await first.controller.start(user('quota-user'));db.setOffline(true);first.tables.tms_settings[0].valor.calendarNotes.push({text:'CAMBIO PENDIENTE'});first.controller.markDirty();
+  assert.equal(first.controller.getState().storageError,null);assert.ok([...disk.values.values()].some(v=>v.startsWith('z1:')));
+  await assert.rejects(first.controller.save());first.controller.stop();db.setOffline(false);
+  const restored=session(db,{storage:disk,sessionStorage:tab,backupCodec:codec});t.after(restored.controller.stop);await restored.controller.start(user('quota-user'));
+  assert.equal(restored.tables.tms_settings[0].valor.calendarNotes[0].text,'CAMBIO PENDIENTE');await restored.controller.save();
+  const peer=session(db,{backupCodec:codec});t.after(peer.controller.stop);await peer.controller.start(user('other-user'));
+  assert.equal(peer.tables.tms_settings[0].valor.calendarNotes[0].text,'CAMBIO PENDIENTE');
 });
