@@ -55,6 +55,13 @@
     let dirty = false, conflict = false, saving = null, refreshing = null;
     let channel = null, timer = null, generation = 0, lifecycle = 0, stopped = true;
     let phase = 'disconnected', lastError = null, storageError = null, refreshRequested = false;
+    let failedRecoveryAttempts = 0, nextRecoveryAt = 0;
+    function recoveryFailed() {
+      failedRecoveryAttempts++;
+      const delay = Math.min(120000, 8000 * Math.pow(2, Math.min(failedRecoveryAttempts - 1, 4)));
+      nextRecoveryAt = Date.now() + delay;
+    }
+    function recoverySucceeded() { failedRecoveryAttempts = 0; nextRecoveryAt = 0; }
     const key = (instance) => (namespace ? namespace + '_pending:' : 'tms_alvarez_sync_pending:') + (user ? user.id : '') + ':' + (instance || instanceId);
     const pointerKey = () => (namespace ? namespace + '_instance:' : 'tms_sync_instance:') + (user ? user.id : '');
     const hasDraft = () => !!(options.hasDraft && options.hasDraft());
@@ -164,21 +171,24 @@
         }
       }
     }
-    function backgroundRefresh() {
+    function backgroundRefresh(event) {
       if (stopped || !user) return;
+      if (event && event.type === 'online') nextRecoveryAt = 0;
+      if (Date.now() < nextRecoveryAt) return;
       if (!base) {
-        if (phase !== 'loading') start({id:user.id}).catch(()=>{});
+        if (phase !== 'loading') start({id:user.id}).then(recoverySucceeded).catch(recoveryFailed);
         return;
       }
       if (refreshing) { refreshRequested = true; return; }
       const retryPending = dirty && phase === 'offline';
       refresh().then(() => {
+        recoverySucceeded();
         if (retryPending && dirty && !conflict && !stopped) return save();
-      }).catch(() => {});
+      }).catch(recoveryFailed);
     }
     function watchRecovery() {
       if (!timer) {
-        timer = setInterval(backgroundRefresh, options.pollMs || 8000);
+        timer = setInterval(backgroundRefresh, options.pollMs || 30000);
         if (timer && timer.unref) timer.unref();
         if (events) ['online','focus','visibilitychange'].forEach(name=>events.addEventListener(name,backgroundRefresh));
       }
@@ -321,10 +331,31 @@
       await apply(snapshot,lifecycle);
       return getState();
     }
+    async function importPending(pending) {
+      if (stopped || !user || !base || saving) throw new Error('Espera a que termine la sincronización antes de recuperar el archivo.');
+      if (refreshing) await refreshing;
+      if (dirty || hasDraft()) throw new Error('Esta pestaña ya tiene cambios pendientes. Descárgalos antes de recuperar otro respaldo.');
+      if (!pending || pending.userId !== user.id || !pending.base || !pending.payload || !Number.isSafeInteger(Number(pending.revision))) throw new Error('El respaldo no corresponde a esta cuenta o no tiene un formato válido.');
+      if (Array.isArray(pending.payload) || typeof pending.payload !== 'object' || Object.keys(pending.payload).some(name => !(name in base) || !Array.isArray(pending.payload[name]))) throw new Error('El respaldo contiene datos no admitidos; conserva el archivo para revisarlo.');
+      const token=lifecycle, atStart=generation;
+      await refresh({force:true});
+      if (token !== lifecycle || stopped || dirty || hasDraft() || generation !== atStart) throw new Error('La sesión o sus cambios han cambiado; vuelve a intentar la recuperación.');
+      if (Number(pending.revision) !== revision || stable(pending.base) !== stable(base)) throw new Error('La versión compartida cambió desde este respaldo. Conserva el archivo: se requiere revisar los cambios antes de recuperarlos.');
+      const restored = {...clone(base), ...clone(pending.payload)};
+      if (pending.payload.tms_settings) {
+        const settings = new Map((base.tms_settings || []).map(row => [row.clave,row]));
+        pending.payload.tms_settings.forEach(row => settings.set(row.clave,row));
+        restored.tms_settings = [...settings.values()];
+      }
+      await options.applySnapshot({revision, tables:restored});
+      if (pending.formDrafts && options.restoreDrafts) options.restoreDrafts(pending.formDrafts);
+      markDirty();
+      return getState();
+    }
     function exportPending() {
       return {userId:user && user.id,revision,remoteRevision,payload:clone(options.capture()),base:base && clone(base),formDrafts:options.captureDrafts ? clone(options.captureDrafts()) : [],savedAt:new Date().toISOString()};
     }
-    return {start,stop,markDirty,save,refresh,discardAndReload,exportPending,getState};
+    return {start,stop,markDirty,save,refresh,discardAndReload,importPending,exportPending,getState};
   }
   return {create,difference,stable};
 });

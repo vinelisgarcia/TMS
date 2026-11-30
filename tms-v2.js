@@ -5665,6 +5665,28 @@
     link.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
   }
 
+  function addRecoveryControl() {
+    if (!new URL(location.href).searchParams.has('recuperar') || document.getElementById('tmsImportRecovery')) return;
+    const header = document.getElementById('appHeader');
+    if (!header) return;
+    const input = document.createElement('input'); input.type='file'; input.accept='.json,application/json'; input.hidden=true;
+    const button = document.createElement('button'); button.id='tmsImportRecovery'; button.textContent='Recuperar cambios descargados';
+    button.addEventListener('click',()=>input.click());
+    input.addEventListener('change',async()=>{
+      try {
+        const file=input.files && input.files[0];
+        if (!file || file.size > 50*1024*1024) throw new Error('Selecciona un respaldo JSON de hasta 50 MB.');
+        if (!cloudSync) throw new Error('Inicia sesión y espera a que termine la carga compartida.');
+        const state=await cloudSync.importPending(JSON.parse(await file.text()));
+        if (state.dirty) await cloudSync.save();
+        alert(state.draft ? 'El borrador se ha recuperado. Termina y guarda el formulario antes de cerrar esta pestaña.' : 'Los cambios recuperados se han guardado. Comprueba que el estado indique Sincronizado.');
+      } catch (error) { alert(error.message || 'No se pudo recuperar el respaldo. Conserva el archivo.'); }
+      finally { input.value=''; }
+    });
+    header.append(button,input);
+  }
+  addRecoveryControl();
+
   function showSyncStatus(state) {
     const labels = {loading:'Cargando datos compartidos…',saving:'Guardando…',synced:'Sincronizado',pending:'Cambios pendientes',offline:'Sin conexión · cambios conservados',conflict:'Cambios de otra sesión'};
     let badge = document.getElementById('tmsSyncBadge');
@@ -5673,7 +5695,7 @@
       badge.style.cssText = 'font-size:11px;padding:4px 8px;border-radius:6px;background:#1e293b;color:#fff;';
       const header = document.getElementById('appHeader'); if (header) header.appendChild(badge);
     }
-    badge.textContent = labels[state.phase] || 'Sincronización pendiente';
+    badge.textContent = state.phase === 'offline' && state.storageError ? 'Sin conexión · descarga tus cambios' : (labels[state.phase] || 'Sincronización pendiente');
     badge.title = state.revision === null ? '' : 'Versión compartida ' + state.revision;
     const btn = document.getElementById('saveStateBtn');
     if (btn) { btn.disabled = state.phase === 'loading' || state.saving; btn.textContent = state.phase === 'saving' ? 'Guardando…' : 'Guardar cambios'; }

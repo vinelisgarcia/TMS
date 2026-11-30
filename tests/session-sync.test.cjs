@@ -443,3 +443,20 @@ test('compressed backup fits browser quota and restores large offline edits acro
   const peer=session(db,{backupCodec:codec});t.after(peer.controller.stop);await peer.controller.start(user('other-user'));
   assert.equal(peer.tables.tms_settings[0].valor.calendarNotes[0].text,'CAMBIO PENDIENTE');
 });
+
+test('downloaded recovery can be restored only for the same account and unchanged shared baseline', async t => {
+  const db=server(), source=session(db), target=session(db);t.after(source.controller.stop);t.after(target.controller.stop);
+  await source.controller.start(user('recovery-user'));source.edit(0,'CAMBIO RECUPERADO');const backup=source.controller.exportPending();
+  await target.controller.start(user('recovery-user'));await target.controller.importPending(backup);assert.equal(target.tables.tms_order_lines[0].metadata.incidencia,'CAMBIO RECUPERADO');await target.controller.save();
+  const peer=session(db);t.after(peer.controller.stop);await peer.controller.start(user('other'));assert.equal(peer.tables.tms_order_lines[0].metadata.incidencia,'CAMBIO RECUPERADO');
+  await assert.rejects(peer.controller.importPending(backup),/cuenta/);
+  const stale=session(db);t.after(stale.controller.stop);await stale.controller.start(user('recovery-user'));await assert.rejects(stale.controller.importPending(backup),/versión compartida cambió/i);
+  assert.equal(db.db.tables.tms_order_lines[0].metadata.incidencia,'CAMBIO RECUPERADO');
+});
+
+test('recovery backs off repeated failures while online event retries immediately', async t => {
+ const db=server(),tab=session(db);t.after(tab.controller.stop);await tab.controller.start(user('backoff'));await tick();db.setOffline(true);
+ tab.eventTarget.emit('focus');await tick();const attempted=db.calls.length;
+ tab.eventTarget.emit('focus');tab.eventTarget.emit('visibilitychange');await tick();assert.equal(db.calls.length,attempted);
+ db.setOffline(false);tab.eventTarget.emit('online');await tick();assert.ok(db.calls.length>attempted);assert.equal(tab.controller.getState().phase,'synced');
+});
