@@ -34,3 +34,5 @@ Validación: `node tests/activity-audit-db.cjs`,
 `node tests/activity-audit-ui.cjs` y
 `TMS_TEST_ENGINE=webkit node tests/activity-audit-ui.cjs`. La prueba SQL de
 producción `tests/activity-audit-rollback.sql` termina en ROLLBACK.
+
+Las aperturas automáticas de los menús de tarjetas del calendario son ajustes de presentación y no generan eventos de auditoría. Abrir un detalle mediante su encabezado o abrir un diálogo sí se registra. Esta distinción evita que un renderizado envíe simultáneamente cientos de acciones que compiten por el bloqueo de visita de la misma sesión. Ver `tests/activity-audit-storm-ui.cjs`.
