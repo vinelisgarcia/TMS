@@ -301,3 +301,17 @@ test('customer legal name survives the shared order snapshot without inventing o
  assert.ok(stored);assert.equal(app.context.mapDbOrderLine(stored).clienteRazonSocial,'Hotelera Ejemplo SRL');
  const unknown=app.context.mapDbOrderLine({...stored,metadata:{}});assert.equal(unknown.clienteRazonSocial,'');
 });
+
+test('daily delivery evidence survives the shared line mapper, including zero and unknown',async t=>{
+ const db=server(),app=adapter(db);t.after(app.stop);await app.load();
+ const entregaSap={pendiente:0,entregada:10};
+ const controlEntrega={scope:'fixture',date:'2026-12-01',previousPending:10,pending:0,delivered:null,deliveryEvidence:true};
+ Object.assign(app.APP.lineItems[0],{entregaSap,controlEntrega});
+ app.context.cloudSync.markDirty();await app.save();
+ const other=adapter(db);t.after(other.stop);await other.load();
+ const loaded=other.APP.lineItems[0];
+ assert.equal(loaded.entregaSap.pendiente,0);
+ assert.equal(loaded.controlEntrega.delivered,null);
+ assert.equal(loaded.controlEntrega.deliveryEvidence,true);
+ assert.equal(loaded.controlEntrega.date,'2026-12-01');
+});

@@ -129,6 +129,84 @@
       return transitChange(row,accounted?'contabilizada':'recibida',{accountedAt:accounted?timestamp:'',accountedBy:accounted?actor:''},actor,timestamp);
     });
   }
+  // Compare daily SAP snapshots by identifiers, not by descriptions or today’s calendar position.
+  const sapId = value => String(value ?? '').trim().toUpperCase();
+  const observedQty = value => value == null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0 ? null : Number(value);
+  const qtyDiff = (a, b) => Math.round((a - b) * 1e9) / 1e9;
+  function deliveryKey(line) {
+    const parts = [line.clienteId, line.pedidoCliente, line.lineaPedidoCliente, line.articulo].map(sapId);
+    return parts.every(Boolean) ? JSON.stringify(parts) : '';
+  }
+  function deliveryScope(line) {
+    return JSON.stringify([isoDate(line.fechaPlanificada), sapId(line.camionAsignado), sapId(line.rutaNombre || line.zona), sapId(line.tripId || '1')]);
+  }
+  function compareDailyDeliveries(planned, previous, current, fecha) {
+    const date = isoDate(fecha);
+    const index = rows => {
+      const result = new Map();
+      for (const row of rows) {
+        const id = deliveryKey(row);
+        if (id) result.set(id, result.has(id) || row.entregaSap?.duplicada ? null : row);
+      }
+      return result;
+    };
+    const active = planned.filter(line => !line.archivedAt && isoDate(line.fechaPlanificada));
+    const schedule = index(active), prior = index(previous), incoming = index(current);
+    active.forEach(line => {
+      const plannedDate = isoDate(line.fechaPlanificada);
+      if (!date || plannedDate > date) return;
+      const id = deliveryKey(line), scope = deliveryScope(line);
+      const saved = line.controlEntrega?.scope === scope ? line.controlEntrega : null;
+      if (saved && saved.date > date) return;
+      const now = incoming.get(id), before = prior.get(id);
+      const priorDate = isoDate(before?.fechaControl);
+      const comparablePrior = priorDate && priorDate < date;
+      const pending = observedQty(now?.entregaSap?.pendiente);
+      const previousPending = saved?.date === date ? saved.previousPending :
+        (saved?.lastPending ?? (comparablePrior ? observedQty(before.entregaSap?.pendiente) : null) ?? observedQty(line.entregaSap?.pendiente) ?? observedQty(line.cantidadPendienteServir));
+      const priorDelivered = saved?.date === date ? saved.priorDelivered : saved?.delivered ?? null;
+      const priorEvidence = saved?.date === date ? saved.priorEvidence : !!saved?.deliveryEvidence;
+      if (!id || !schedule.get(id) || !now || pending === null) {
+        line.controlEntrega = { ...saved, scope, date, previousPending, priorDelivered, priorEvidence, pending:null,
+          review: !id || !schedule.get(id) || incoming.has(id) && !now ? 'Identificación duplicada o incompleta' : !now ? 'No figura en el control; no confirma entrega' : 'SAP no informa el saldo pendiente' };
+        return;
+      }
+      const deliveredSap = observedQty(now.entregaSap.entregada);
+      const baseDelivered = saved && 'baseDelivered' in saved ? saved.baseDelivered :
+        (comparablePrior ? observedQty(before.entregaSap?.entregada) : null) ?? observedQty(line.entregaSap?.entregada);
+      const basePending = saved && 'basePending' in saved ? saved.basePending : previousPending;
+      const initialAmount = saved?.initialAmount ??
+        (comparablePrior ? Number(before.montoEntregadoNoFacturado) || 0 : Number(line.montoEntregadoNoFacturado) || 0);
+      // If SAP states the delivery quantity and no prior cumulative counter is known,
+      // require that the entire original order was open and the quantity ties to the decrease.
+      const direct = deliveredSap !== null && baseDelivered !== null ? Math.max(0, qtyDiff(deliveredSap, baseDelivered)) :
+        deliveredSap !== null && basePending > 0 && basePending === observedQty(line.cantidadSolicitadaOriginal) &&
+        qtyDiff(basePending, pending) === deliveredSap ? deliveredSap : null;
+      const amount = Number(now.montoEntregadoNoFacturado) || 0;
+      const reduced = basePending !== null && pending < basePending;
+      const deliveryEvidence = direct > 0 || (direct === null && reduced && (amount > initialAmount || priorEvidence));
+      line.controlEntrega = { scope, date, baseDelivered, basePending, initialAmount, previousPending, priorDelivered, priorEvidence, pending, lastPending:pending,
+        delivered:direct ?? (deliveryEvidence ? priorDelivered : null), deliveryEvidence, review: !deliveryEvidence && reduced ? 'Bajó el saldo; entrega por verificar' : '' };
+    });
+  }
+  function deliveryProgress(line) {
+    const entry = line.controlEntrega;
+    const valid = entry && entry.scope === deliveryScope(line);
+    const pending = valid ? observedQty(entry.pending) : observedQty(line.cantidadPendienteServir ?? line.cantidadPendiente);
+    const delivered = valid ? observedQty(entry.delivered) : null;
+    const evidence = valid && !!entry.deliveryEvidence && pending !== null;
+    return { pending, delivered: valid && pending !== null ? delivered : null, evidence, date:valid ? entry.date : '',
+      review:valid ? entry.review || '' : '', previousPending:valid ? observedQty(entry.previousPending) : null,
+      label:evidence ? pending > 0 ? 'Entregado parcial' : 'Entregado' : valid && entry.review ? 'Por verificar' : pending > 0 ? 'Pendiente' : 'Sin confirmar' };
+  }
+  function deliverySummary(items) {
+    const lines = items.map(deliveryProgress);
+    const anyDelivered = lines.some(row => row.evidence);
+    const anyPending = lines.some(row => row.pending > 0);
+    return anyDelivered && anyPending ? 'Entregado parcial' :
+      anyDelivered && lines.every(row => row.evidence && row.pending === 0) ? 'Entregado' :
+      lines.some(row => row.review) ? 'Por verificar' : '';
+  }
   function orderKey(line) { return [line.clienteId || line.codigo, line.pedidoCliente, line.lineaPedidoCliente, line.articulo].map(key).join('|'); }
   function archiveSplitResidues(items, timestamp) {
     for (const row of items) {
@@ -233,5 +311,5 @@
       { id: 'audit-20261023-facturado', titulo: 'Adjuntar reporte SAP de lo realmente facturado', notas: 'Cargar importes efectivos por cliente, pedido, referencia y fecha para comparar facturación con costo de transporte.' }
     ].map(row => ({ ...row, fecha: '2026-10-23', estado: 'pendiente', createdAt: '2026-10-22T12:00:00Z', updatedAt: '2026-10-22T12:00:00Z' }));
   }
-  return { key, rates, extras, isoDate, invoiceKey, updateInvoiceEta, transitState, activeTransit, transitNeed, transitForLine, indexTransit, calendarDispatchSummary, receiveInvoice, accountInvoice, orderKey, archiveSplitResidues, latestOrders, buildQueue, calculateTrips, warehouseCosts, reminderSeeds };
+  return { key, rates, extras, isoDate, invoiceKey, updateInvoiceEta, transitState, activeTransit, transitNeed, transitForLine, indexTransit, calendarDispatchSummary, deliveryScope, deliveryKey, compareDailyDeliveries, deliveryProgress, deliverySummary, receiveInvoice, accountInvoice, orderKey, archiveSplitResidues, latestOrders, buildQueue, calculateTrips, warehouseCosts, reminderSeeds };
 });

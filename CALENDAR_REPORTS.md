@@ -37,3 +37,16 @@ TMS_TEST_ENGINE=webkit node tests/calendar-reports-ui.cjs
 node tests/calendar-dispatch-ui.cjs
 node tests/reading-size-ui.cjs
 ```
+
+### Entrega parcial desde el Control diario
+
+La carga coteja las líneas programadas con el control SAP por cliente, pedido,
+posición y material. Usa el saldo pendiente de servir (incluido el no cubierto
+por stock), no la cantidad pendiente de facturar. El aviso de ruta se agrupa por
+fecha, camión, ruta y salida. La ficha y su informe por material muestran el
+saldo anterior, la cantidad entregada que el control permite determinar y el
+saldo actual. El importe entregado pendiente de facturar puede respaldar que
+hubo entrega, pero no se convierte en unidades. Una línea omitida, ambigua o
+una reducción de saldo sin evidencia se muestra para verificación; no equivale
+a entrega. Reimportar el mismo cierre no acumula cantidades. Los datos viajan
+en los metadatos de la línea, sin migración.

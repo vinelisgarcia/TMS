@@ -824,6 +824,8 @@
       cantidadPendienteSinStock: num(metadata.cantidadPendienteSinStock),
       montoPlanificado: num(metadata.montoPlanificado),
       montoEntregadoNoFacturado: num(metadata.montoEntregadoNoFacturado),
+      ...(metadata.entregaSap ? { entregaSap: metadata.entregaSap } : {}),
+      ...(metadata.controlEntrega ? { controlEntrega: metadata.controlEntrega } : {}),
       estadoPlanificacion: row.estado_planificacion || 'planificado',
       estadoEntrega: row.estado_entrega || '',
       origen: row.origen || 'planificacion semanal',
@@ -885,6 +887,8 @@
           ...(item.clienteRazonSocial ? { clienteRazonSocial: text(item.clienteRazonSocial) } : {}),
           montoPlanificado: num(item.montoPlanificado),
           montoEntregadoNoFacturado: num(item.montoEntregadoNoFacturado),
+          ...(item.entregaSap ? { entregaSap: item.entregaSap } : {}),
+          ...(item.controlEntrega ? { controlEntrega: item.controlEntrega } : {}),
           cantidadSolicitadaOriginal: num(item.cantidadSolicitadaOriginal || item.cantidadSolicitada),
           cantidadPendienteServir: num(item.cantidadPendienteServir ?? (num(item.cantidadSolicitada) + num(item.cantidadPendienteSinStock))),
           cantidadPendienteSinStock: num(item.cantidadPendienteSinStock),
@@ -1396,6 +1400,10 @@
       .map(row => Object.fromEntries(headers.map((header, index) => [header, row[index] == null ? '' : row[index]])));
   }
 
+  function sapDeliveryNumber(value) {
+    return /^\d[\d,.\s]*$/.test(text(value)) ? num(value) : null;
+  }
+
   function parseSAPRows(arrayBuffer, fileName, mode) {
     const wb = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array', cellDates: true });
     const sheetName = wb.SheetNames[0];
@@ -1467,6 +1475,10 @@
         descripcionArticulo,
         cantidadSolicitadaOriginal,
         cantidadPendienteServir,
+        entregaSap: {
+          pendiente: sapDeliveryNumber(cantidadPendienteRaw),
+          entregada: sapDeliveryNumber(pickField(row, ['Cantidad entregada', 'Cant. entregada', 'Cantidad entregada acumulada']))
+        },
         cantidadPendienteSinStock,
         cantidadSolicitada,
         cantidadFacturada,
@@ -1492,6 +1504,20 @@
       items.push(item);
     });
 
+    if (mode === 'control') {
+      const byIdentity = new Map();
+      for (const item of items) {
+        const id = TMSDomain.deliveryKey(item);
+        if (!id) continue;
+        const prior = byIdentity.get(id);
+        if (prior && (prior.entregaSap.pendiente !== item.entregaSap.pendiente ||
+            prior.entregaSap.entregada !== item.entregaSap.entregada ||
+            prior.montoEntregadoNoFacturado !== item.montoEntregadoNoFacturado)) {
+          prior.entregaSap.duplicada = true;
+          item.entregaSap.duplicada = true;
+        } else if (!prior) byIdentity.set(id, item);
+      }
+    }
     return {
       fecha: fechaArchivo,
       items: dedupeBy(items, item => item.baseKey + '|' + (mode === 'control' ? item.fechaControl : item.fechaPlanificada))
@@ -1705,7 +1731,19 @@
       group.fechaCierreRuta = group.fechaCierreRuta || item.fechaCierreRuta || '';
     });
 
+    const deliveriesByScope = new Map();
     grouped.forEach(group => {
+      for (const item of group.items) {
+        const scope = TMSDomain.deliveryScope(item);
+        if (!deliveriesByScope.has(scope)) deliveriesByScope.set(scope, []);
+        deliveriesByScope.get(scope).push(item);
+      }
+    });
+    const statusByScope = new Map([...deliveriesByScope].map(([scope, lines]) => [scope, TMSDomain.deliverySummary(lines)]));
+    grouped.forEach(group => {
+      group.deliveryStatus = TMSDomain.deliverySummary(group.items);
+      group.partialRouteScopes = [...new Set(group.items.map(TMSDomain.deliveryScope).filter(scope => statusByScope.get(scope) === 'Entregado parcial'))];
+      group.routePartial = group.partialRouteScopes.length > 0;
       const cfg = getClienteConfigV2(group.codigo, group.nombre);
       if (!cfg.configuracionCompleta) group.alertas.push('Cliente sin configuración');
       if (!cfg.rutaAsignada && !group.rutaNombre) group.alertas.push('Cliente sin ruta asignada');
@@ -2033,6 +2071,16 @@
     return safeClone({source,groups,invoiceKey,transitMaterials:APP.transitMaterials || [],author:getCalendarNoteAuthor()});
   };
 
+  function partialRouteCount() {
+    return new Set(Object.values(APP.rutas).flatMap(Object.values).flat()
+      .flatMap(group => group.partialRouteScopes || [])).size;
+  }
+
+  function deliveryBadgesHtml(group) {
+    return (group.deliveryStatus ? `<span class="badge ${group.deliveryStatus === 'Entregado' ? 'badge-ok' : 'badge-warn'}">${escapeHtml(group.deliveryStatus)}</span>` : '') +
+      (group.routePartial && group.deliveryStatus !== 'Entregado parcial' ? '<span class="badge badge-warn">Ruta: Entregado parcial</span>' : '');
+  }
+
   function calendarDispatchMetricsHtml(summary) {
     return `<dl class="calendar-dispatch-metrics"><div><dt>Pedidos</dt><dd>${summary.orders}${summary.unidentifiedOrders ? ' + sin identificar' : ''}</dd></div><div><dt>Confirmado</dt><dd>${formatMonto(summary.confirmed)}</dd></div><div><dt>Pend. facturar</dt><dd>${formatMonto(summary.pendingBilling)}</dd></div><div><dt>Valor en ruta</dt><dd>${formatMonto(summary.total)}</dd></div></dl>`;
   }
@@ -2056,7 +2104,7 @@
     const transitInvoices = detail.transitOnly ? (selectedInvoice ? [selectedInvoice] : []) : summary.invoices;
     const transitTable = invoice => `<section class="calendar-detail-transit"><h3>Factura en tránsito: ${escapeHtml(invoice.invoice || 'sin identificar')}</h3><p>ETA: ${escapeHtml(invoice.dates.join(' / ') || 'por confirmar')}</p><div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido / línea</th><th>Material afectado</th><th>Pendiente de servir</th><th>En esta factura</th></tr></thead><tbody>${invoice.affected.map(row => `<tr><td>${escapeHtml(row.line.pedidoCliente || 'Sin pedido')}<small>${escapeHtml(row.line.lineaPedidoCliente || '')}</small></td><td><strong>${escapeHtml(row.line.articulo)}</strong><small>${escapeHtml(row.line.descripcionArticulo || '')}</small></td><td>${formatLoadQty(row.pending)}</td><td>${formatLoadQty(row.transitQuantity)}</td></tr>`).join('')}</tbody></table></div></section>`;
     modal.innerHTML = `<header><div><p class="calendar-detail-eyebrow">${detail.transitOnly ? 'Materiales afectados por tránsito' : 'Despacho del cliente'}</p><h2 id="calendarDispatchTitle">${escapeHtml(group.nombre)}</h2><p>${escapeHtml(group.codigo)} · ${escapeHtml(group.fecha)} · ${escapeHtml(getTruckLabel(group.camion))} · ${escapeHtml(group.rutaNombre || group.zona || 'Sin ruta')}</p></div><button type="button" data-calendar-detail-close class="btn btn-outline">Cerrar</button></header>
-      ${detail.transitOnly ? '' : `${calendarDispatchMetricsHtml(summary)}<p class="calendar-detail-explanation">Confirmado no entregado + entregado pendiente de facturar = valor de este cliente en la ruta.</p><section><h3>Pedidos de este despacho</h3><div class="table-wrap"><table class="data-table calendar-dispatch-orders"><thead><tr><th>Pedido / línea</th><th>Material</th><th>Cant. pendiente</th><th>Confirmado</th><th>Pend. facturar</th><th>Valor en ruta</th></tr></thead><tbody>${(group.items || []).map(line => `<tr><td>${escapeHtml(line.pedidoCliente || 'Sin pedido')}<small>${escapeHtml(line.lineaPedidoCliente || '')}</small></td><td><strong>${escapeHtml(line.articulo || 'Sin referencia')}</strong><small>${escapeHtml(line.descripcionArticulo || '')}</small></td><td>${formatLoadQty(line.cantidadPendiente)}</td><td>${formatMonto(getConfirmedUndeliveredAmount(line))}</td><td>${formatMonto(getDeliveredNotInvoicedAmount(line))}</td><td>${formatMonto(getOperationalAmount(line))}</td></tr>`).join('')}</tbody></table></div></section>`}
+      ${detail.transitOnly ? '' : `${deliveryBadgesHtml(group)}${calendarDispatchMetricsHtml(summary)}<p class="calendar-detail-explanation">Confirmado no entregado + entregado pendiente de facturar = valor de este cliente en la ruta.</p><section><h3>Pedidos de este despacho</h3><div class="table-wrap"><table class="data-table calendar-dispatch-orders"><thead><tr><th>Pedido / línea</th><th>Material</th><th>Entregado según SAP</th><th>Pendiente de servir</th><th>Estado del control</th><th>Confirmado</th><th>Pend. facturar</th><th>Valor en ruta</th></tr></thead><tbody>${(group.items || []).map(line => { const delivery = TMSDomain.deliveryProgress(line); return `<tr><td>${escapeHtml(line.pedidoCliente || 'Sin pedido')}<small>${escapeHtml(line.lineaPedidoCliente || '')}</small></td><td><strong>${escapeHtml(line.articulo || 'Sin referencia')}</strong><small>${escapeHtml(line.descripcionArticulo || '')}</small></td><td>${delivery.delivered === null ? '—' : formatLoadQty(delivery.delivered)}</td><td>${delivery.pending === null ? '—' : formatLoadQty(delivery.pending)}${delivery.previousPending === null ? '' : `<small>Antes: ${formatLoadQty(delivery.previousPending)}</small>`}</td><td>${escapeHtml(delivery.label)}${delivery.review ? `<small>${escapeHtml(delivery.review)}</small>` : ''}</td><td>${formatMonto(getConfirmedUndeliveredAmount(line))}</td><td>${formatMonto(getDeliveredNotInvoicedAmount(line))}</td><td>${formatMonto(getOperationalAmount(line))}</td></tr>`; }).join('')}</tbody></table></div></section>`}
       ${transitInvoices.map(transitTable).join('') || (detail.transitOnly ? '<p>Esta factura ya no afecta a los pedidos de este despacho o fue recibida.</p>' : '')}
       ${transitInvoices.length ? '<p class="calendar-detail-explanation">Las coincidencias indican que el material está en tránsito; no confirman una falta de stock ni una reserva para el cliente.</p>' : ''}
       ${detail.transitOnly ? '' : `<section class="calendar-dispatch-extra">${(group.alertas || []).length ? `<p>${escapeHtml(group.alertas.join(' · '))}</p>` : ''}${group.nota ? `<p><strong>Nota:</strong> ${escapeHtml(group.nota)}</p>` : ''}${group.precintoDespacho ? `<p><strong>Precinto:</strong> ${escapeHtml(group.precintoDespacho)}</p>` : ''}${group.choferRuta ? `<p><strong>Chofer / recibido:</strong> ${escapeHtml(group.choferRuta)}</p>` : ''}${group.fotoCamion ? '<p>Foto de evidencia adjunta al despacho.</p>' : ''}${group.cantidadSolicitudes ? `<p>${group.cantidadSolicitudes} solicitudes · Liberado a almacén: ${formatMonto(group.montoSolicitudes)}</p>` : ''}</section>`}`;
@@ -2182,6 +2230,7 @@
               </div>
               <button type="button" class="calendar-dispatch-name" onclick="event.stopPropagation();${openDispatch}">${escapeHtml(group.nombre)}</button>
               <div class="calendar-dispatch-code">${escapeHtml(group.codigo)}</div>
+              ${deliveryBadgesHtml(group)}
               ${calendarDispatchMetricsHtml(dispatchSummary)}
               ${calendarTransitButtonsHtml(dispatchSummary, fecha, camion, realIdx)}
               <div class="cal-card-actions">
@@ -2468,6 +2517,7 @@
               <div style="text-align:right;">
                 <div class="ruta-item-monto">${group.cantidadSolicitada} uds.</div>
                 <div class="badge ${getTruckBadgeClass(group.camion)}">${group.cumplida ? 'Cumplida' : 'Activa'}</div>
+                ${deliveryBadgesHtml(group)}
               </div>
             </div>
           </div>`).join('') : '<div class="empty-state" style="padding:20px 10px;"><p>Sin pedidos en esta ruta.</p></div>'}
@@ -3347,6 +3397,7 @@
           APP.planLineItems = items.map(item => ({ ...item }));
           APP.lineItems = items.filter(item => item.fechaPlanificada).map(item => ({ ...item }));
         } else {
+          TMSDomain.compareDailyDeliveries(APP.lineItems, APP.controlLineItems, items, parsed.fecha);
           APP.importFiles.control = file.name;
           APP.controlFecha = parsed.fecha;
           APP.controlLoaded = true;
@@ -3355,8 +3406,10 @@
             fechaControl: parsed.fecha,
             origen: 'control diario'
           }));
+          const controlByBase = new Map();
+          for (const item of APP.controlLineItems) if (!controlByBase.has(item.baseKey)) controlByBase.set(item.baseKey, item);
           APP.lineItems.filter(item => !item.archivedAt).forEach(item => {
-            const match = APP.controlLineItems.find(controlItem => controlItem.baseKey === buildBaseItemKey(item));
+            const match = controlByBase.get(buildBaseItemKey(item));
             if (!match) return;
             item.cantidadFacturada = num(match.cantidadFacturada);
             item.cantidadPendiente = num(match.cantidadPendiente);
@@ -3388,7 +3441,9 @@
         setTimeout(() => {
           loadingEl.style.display = 'none';
           uploadZone.style.display = 'block';
-          successMsgEl.textContent = summarizeImport(mode, items, file.name, parsed.fecha);
+          const partialRoutes = isPlan ? 0 : partialRouteCount();
+          successMsgEl.textContent = summarizeImport(mode, items, file.name, parsed.fecha) +
+            (partialRoutes ? ` · Entregado parcial: ${partialRoutes} ruta(s)` : '');
           bannerEl.style.display = 'flex';
           actualizarEstadoBanner();
           saveLocalSnapshot();
@@ -5903,8 +5958,9 @@
     planStatus.innerHTML = APP.planLoaded
       ? `${statusBadgeHtml('Cargada', 'ok')}${fileMeta(APP.importFiles.plan, APP.planFecha, APP.planLineItems.length+' línea'+(APP.planLineItems.length===1?'':'s'))}`
       : '<span>Sin programación</span>';
+    const partialRoutes = APP.controlLoaded ? partialRouteCount() : 0;
     ctrlStatus.innerHTML = APP.controlLoaded
-      ? `${statusBadgeHtml('Cargado', 'ok')}${fileMeta(APP.importFiles.control, APP.controlFecha, APP.controlLineItems.length+' línea'+(APP.controlLineItems.length===1?'':'s'))}`
+      ? `${statusBadgeHtml('Cargado', 'ok')}${fileMeta(APP.importFiles.control, APP.controlFecha, APP.controlLineItems.length+' línea'+(APP.controlLineItems.length===1?'':'s'))}${partialRoutes ? statusBadgeHtml(partialRoutes+' ruta(s): Entregado parcial','warn') : ''}`
       : `<span>${APP.planLoaded ? 'Sin control diario' : 'Carga primero la programación'}</span>`;
     const warehouseFiles = [APP.importFiles.solicitudesPlan,APP.importFiles.solicitudesControl].filter(Boolean);
     solStatus.innerHTML = warehouseFiles.length || APP.solicitudesLoaded

@@ -1,0 +1,58 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const d=require('../tms-domain.js');
+const reports=require('../calendar-reports.js');
+const base=(extra={})=>({clienteId:'A',pedidoCliente:'001',lineaPedidoCliente:'01',articulo:'X-01',descripcionArticulo:'Vieja',rutaNombre:'NORTE',camionAsignado:'CAMION 1',fechaPlanificada:'30/11/2026',entregaSap:{pendiente:10,entregada:0},...extra});
+const control=(pending,delivered,extra={})=>base({fechaControl:'01/12/2026',descripcionArticulo:'Nueva',entregaSap:{pendiente:pending,entregada:delivered},...extra});
+test('stable SAP identity and exact delivered/pending; same-day replacement does not double count',()=>{
+ const line=base(), one=control(7,3);
+ d.compareDailyDeliveries([line],[],[one],'01/12/2026');
+ assert.deepEqual(d.deliveryProgress(line),{pending:7,delivered:3,evidence:true,date:'2026-12-01',review:'',previousPending:10,label:'Entregado parcial'});
+ const saved=JSON.stringify(line.controlEntrega);
+ d.compareDailyDeliveries([line],[one],[one],'01/12/2026');
+ assert.equal(JSON.stringify(line.controlEntrega),saved);
+ const revised=control(10,0);
+ d.compareDailyDeliveries([line],[one],[revised],'01/12/2026');
+ assert.equal(d.deliveryProgress(line).label,'Pendiente');
+});
+test('same trip can be partial across customers; report scopes material rows and shows exact status',()=>{
+ const a=base(), b=base({clienteId:'B'});
+ d.compareDailyDeliveries([a,b],[],[control(0,10),control(10,0,{clienteId:'B'})],'01/12/2026');
+ assert.equal(d.deliverySummary([a,b]),'Entregado parcial');
+ assert.equal(d.deliverySummary([a]),'Entregado');
+ const ctx={source:'dispatch',groups:[{nombre:'Hotel A',items:[a],routePartial:true}]};
+ const report=reports.build(ctx,d,'2026-12-01T12:00:00Z');
+ assert.deepEqual(report.deliveryStatuses,['Entregado','Ruta: Entregado parcial']);
+ assert.equal(report.lines[0].delivered,10);
+ assert.equal(report.lines[0].pending,0);
+ assert.equal(report.lines[0].previousPending,10);
+});
+test('missing, duplicated, ambiguous or billing-only rows do not prove physical delivery',()=>{
+ const line=base();
+ d.compareDailyDeliveries([line],[],[control(7,null,{cantidadFacturada:3})],'01/12/2026');
+ assert.equal(d.deliveryProgress(line).label,'Por verificar');
+ d.compareDailyDeliveries([line],[],[],'01/12/2026');
+ assert.equal(d.deliveryProgress(line).pending,null);
+ d.compareDailyDeliveries([line],[],[control(7,3),control(6,4)],'01/12/2026');
+ assert.equal(d.deliveryProgress(line).evidence,false);
+ const split=base({camionAsignado:'CAMION 2'});
+ d.compareDailyDeliveries([line,split],[],[control(7,3)],'01/12/2026');
+ assert.equal(d.deliveryProgress(split).evidence,false);
+ const notYet=base({fechaPlanificada:'02/12/2026'});
+ d.compareDailyDeliveries([notYet],[],[control(7,3)],'01/12/2026');
+ assert.equal(notYet.controlEntrega,undefined);
+});
+test('SAP delivered-not-invoiced is evidence without inventing units; older controls cannot replace newer progress',()=>{
+ const line=base({entregaSap:{pendiente:10,entregada:null}});
+ const first=control(8,null,{montoEntregadoNoFacturado:200});
+ d.compareDailyDeliveries([line],[],[first],'01/12/2026');
+ assert.equal(d.deliveryProgress(line).label,'Entregado parcial');
+ assert.equal(d.deliveryProgress(line).delivered,null);
+ const next=control(8,null,{fechaControl:'02/12/2026',montoEntregadoNoFacturado:0});
+ d.compareDailyDeliveries([line],[first],[next],'02/12/2026');
+ d.compareDailyDeliveries([line],[next],[first],'01/12/2026');
+ assert.equal(d.deliveryProgress(line).label,'Entregado parcial');
+ assert.equal(d.deliveryProgress(line).date,'2026-12-02');
+ line.fechaPlanificada='03/12/2026';
+ assert.notEqual(d.deliveryProgress(line).label,'Entregado parcial');
+});
