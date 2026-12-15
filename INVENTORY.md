@@ -14,8 +14,12 @@ en la configuración de roles. La migración no modifica las matrices existentes
 2. Revisar hoja, fila de encabezados, fecha de corte, separador decimal y columnas.
    AD requiere cantidad y valor **total** en DOP; no se toma costo promedio como
    si fuera valor total. Si falta la unidad, se muestra la suposición UND.
-3. Confirmar el alcance, calcular la vista previa y revisar errores, repeticiones
-   y totales. Las filas inválidas bloquean la confirmación.
+3. Confirmar el alcance y revisar la vista previa. Una celda de valor AD vacía
+   o con «null» conserva la cantidad como «Sin valoración»; un cero explícito
+   se conserva como RD$0. Si un importe no se puede leer o no está en DOP,
+   revisa la fila y corrígela o acepta conservar su cantidad sin valoración.
+   No se descarta ninguna fila ni se convierten monedas. Un código o una cantidad
+   inválidos siguen bloqueando la carga para no alterar las existencias.
 4. Confirmar. La carga sustituye esa fuente; no acumula reportes ni versiones del
    mismo corte. Se compara una huella SHA-256 del contenido normalizado para
    reconocer CSV equivalentes con distinto nombre o codificación.
@@ -45,6 +49,13 @@ El costo no se redondea antes de multiplicar. El importe de cada material se
 redondea a centavos; los totales suman esos importes. Se presentan impacto
 absoluto y neto por separado para que sobrantes y faltantes no se compensen en
 la priorización. El orden principal es impacto absoluto descendente.
+
+La búsqueda por código o descripción incluye inicialmente todos los resultados,
+aunque no tengan diferencia. Muestra por separado el costo unitario, el valor
+total del stock AD y el impacto de la diferencia. El subtotal de una búsqueda
+abarca todas sus páginas y se marca como parcial si hay materiales sin valor.
+El Excel conserva los resultados filtrados y agrega las excepciones de valor
+aceptadas que correspondan a esos materiales.
 
 Un material sin costo AD suficiente, con cantidad AD no positiva o con unidades
 incompatibles queda sin valoración; no se inventa costo cero. Un valor AD cero

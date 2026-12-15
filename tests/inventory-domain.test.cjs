@@ -182,3 +182,28 @@ test('AD stock-type filter keeps in-transit stock separate from external physica
 test('foreign or missing currency cannot be quietly treated as DOP when currency column exists',()=>{
  const matrix=structuredClone(sapStock);matrix[6][7]='USD';const result=D.consolidate(matrix,{source:'ad',stockTypes:['Almacén externo']});assert.equal(result.valid,false);assert.match(result.invalidRows[0].message,/DOP/);assert.equal(D.compare(physical([C('A',4)]),result).ready,false);
 });
+
+test('CT/AD accepts zero and absent valuations without requiring a currency for absent amounts',()=>{
+ const matrix=[['Material','Cantidad','Valor calculado','Moneda'],['A',4,0,''],['B',2,null,''],['C',3,'null','']];
+ const result=D.consolidate(matrix,{source:'ad',allowUnvaluedAmounts:true});
+ assert.equal(result.valid,true);assert.equal(result.valuationExceptions.length,0);
+ assert.deepEqual(result.materials.map(m=>[m.quantity,m.totalValueDop]),[[4,0],[2,null],[3,null]]);
+ assert.throws(()=>D.consolidate(matrix,{source:'ad',acceptValuationExceptions:true,allowUnvaluedAmounts:false}),/No se encontraron filas/);
+});
+
+test('AD asks before retaining quantity with valuation errors and never waives invalid quantity',()=>{
+ const headers=['Material','Cantidad','Valor calculado','Moneda'];
+ const matrix=[headers,['A',2,100,'DOP'],['A',3,'#VALUE!','DOP'],['B',7,55,'USD']];
+ const config={source:'ad',allowUnvaluedAmounts:true};
+ const strict=D.consolidate(matrix,config);
+ assert.equal(strict.valid,false);assert.deepEqual(strict.valuationExceptions.map(r=>r.row),[3,4]);
+ const accepted=D.consolidate(matrix,{...config,acceptValuationExceptions:true});
+ assert.equal(accepted.valid,true);assert.equal(accepted.acceptedRowCount,3);
+ assert.equal(accepted.totals.quantity,12);assert.deepEqual(accepted.materials.map(m=>m.totalValueDop),[null,null]);
+ assert.equal(accepted.materials[0].knownValueDop,100);assert.equal(accepted.valuationExceptions.length,2);
+ assert.notEqual(accepted.semanticKey,D.consolidate([headers,['A',2,100,'DOP'],['A',3,null,'DOP'],['B',7,null,'USD']],config).semanticKey);
+ const other=D.consolidate([...matrix,['C','incorrecta','error','DOP']],{...config,acceptValuationExceptions:true});
+ assert.equal(other.valid,false);assert.equal(other.invalidRows[0].code,'C');
+ const one=D.consolidate([headers,['A',3,'#VALUE!','DOP']],config);
+ assert.equal(one.valid,false);assert.equal(one.valuationExceptions.length,1);
+});

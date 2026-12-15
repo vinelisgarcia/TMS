@@ -125,7 +125,7 @@
     if(!['ct','ad'].includes(source))throw new Error('Fuente no válida.');
     if(mapping.code===undefined||quantityColumn===undefined)throw new Error('Selecciona las columnas de material y cantidad.');
     if(source==='ad'&&mapping.totalValue===undefined)throw new Error('Selecciona el valor TOTAL de AD en DOP, no el costo unitario.');
-    const map=new Map(),invalidRows=[],warnings=[],canonical=[],exact=new Map();
+    const map=new Map(),invalidRows=[],valuationExceptions=[],warnings=[],canonical=[],exact=new Map();
     let acceptedRowCount=0,blankRowCount=0,filteredRows=0;
     for(let index=headerRow+1;index<matrix.length;index++) {
       const row=matrix[index];
@@ -143,16 +143,34 @@
       if(options.stockTypes&&options.stockTypes.length&&!options.stockTypes.includes(stockType)){filteredRows++;continue;}
       try {
         const currency=source==='ad'&&mapping.currency!==undefined?text(row[mapping.currency]).toUpperCase():'';
-        if(source==='ad'&&mapping.currency!==undefined&&currency!=='DOP')throw new Error('La valoración debe estar en DOP. Moneda de esta fila: '+(currency||'vacía'));
+        if(source==='ad'&&!options.allowUnvaluedAmounts&&mapping.currency!==undefined&&currency!=='DOP')throw new Error('La valoración debe estar en DOP. Moneda de esta fila: '+(currency||'vacía'));
         const quantity=parseNumber(row[quantityColumn],options.decimal||'auto');
         if(quantity===null)throw new Error('Cantidad vacía.');
-        const totalValue=source==='ad'?parseNumber(row[mapping.totalValue],options.decimal||'auto'):null;
+        let totalValue=null,valuationError=null;
+        if(source==='ad'){
+          const raw=row[mapping.totalValue];
+          try{
+            totalValue=options.allowUnvaluedAmounts&&/^null$/i.test(text(raw))?null:parseNumber(raw,options.decimal||'auto');
+            if(totalValue!==null&&mapping.currency!==undefined&&currency!=='DOP'&&(totalValue!==0||currency)){
+              throw new Error('La valoración debe estar en DOP. Moneda de esta fila: '+(currency||'vacía'));
+            }
+          }catch(error){
+            if(!options.allowUnvaluedAmounts)throw error;
+            valuationError={row:index+1,code,message:error.message};
+            totalValue=null;
+          }
+        }
         const availability=mapping.availability===undefined?null:parseNumber(row[mapping.availability],options.decimal||'auto');
         const unit=normalizeUnit(mapping.unit===undefined?options.unitDefault||'UND':row[mapping.unit]);
         const batch=mapping.batch===undefined?'':text(row[mapping.batch]);
         const description=mapping.description===undefined?'':text(row[mapping.description]);
         const articleLocation=mapping.location===undefined?'':text(row[mapping.location]);
+        if(valuationError){
+          valuationExceptions.push(valuationError);
+          if(!options.acceptValuationExceptions){invalidRows.push(valuationError);continue;}
+        }
         const record={code,unit,quantity,totalValue,availability,warehouse,batch};
+        if(valuationError)record.valuationException=valuationError.message;
         if(articleLocation)record.location=articleLocation;
         if(stockType)record.stockType=stockType;
         if(currency)record.currency=currency;
@@ -168,7 +186,7 @@
         acceptedRowCount++;
       } catch(error){invalidRows.push({row:index+1,code,message:error.message});}
     }
-    if(!acceptedRowCount){const error=new Error('No se encontraron filas de inventario válidas. Revisa los encabezados y las columnas.');error.invalidRows=invalidRows;throw error;}
+    if(!acceptedRowCount&&!valuationExceptions.length){const error=new Error('No se encontraron filas de inventario válidas. Revisa los encabezados y las columnas.');error.invalidRows=invalidRows;throw error;}
     const materials=[...map.values()].sort((a,b)=>a.code.localeCompare(b.code)).map(material=>{
       const units=Object.keys(material.quantitiesByUnit),unitConflict=units.length!==1;
       return {code:material.code,description:material.description,unit:unitConflict?units.join(' / '):units[0],unitConflict,quantitiesByUnit:material.quantitiesByUnit,quantity:unitConflict?null:material.quantitiesByUnit[units[0]],totalValueDop:source==='ad'&&material.missingValueRows===0?material.valueSum:null,knownValueDop:source==='ad'?material.valueSum:null,missingValueRows:material.missingValueRows,availability:!unitConflict&&material.availabilityRows===material.rowCount?material.availabilitySum:null,rowCount:material.rowCount,warehouses:[...material.warehouses].sort(),batches:[...material.batches].sort(),details:material.details};
@@ -183,7 +201,7 @@
     const knownValueDop=source==='ad'?rounded(materials.reduce((sum,row)=>sum+row.knownValueDop,0)):null;
     canonical.sort();
     const semanticKey=JSON.stringify({source,asOf:options.asOf||'',quantityBasis:options.quantityBasis||'quantity',rows:canonical});
-    return {source,fileName:options.fileName||'',fileHash:options.fileHash||'',asOf:options.asOf||'',importedAt:new Date().toISOString(),rawRowCount:acceptedRowCount+invalidRows.length+filteredRows,acceptedRowCount,blankRowCount,filteredRows,repeatedMaterials:materials.filter(row=>row.rowCount>1).length,duplicateExtraRows,materials,totals:{materials:materials.length,quantity:Object.keys(byUnit).length===1?Object.values(byUnit)[0]:null,byUnit,availability:materials.every(row=>row.availability!==null)?rounded(materials.reduce((sum,row)=>sum+row.availability,0)):null,totalValueDop:source==='ad'&&materials.every(row=>row.totalValueDop!==null)?knownValueDop:null,knownValueDop,missingValueMaterials:source==='ad'?materials.filter(row=>row.totalValueDop===null).length:0},stockTypes:options.stockTypes||[],quantityBasis:options.quantityBasis||'quantity',unitDefault:options.unitDefault||'UND',mapping:{...mapping},headerRow,decimal:options.decimal||'auto',warnings,invalidRows,valid:invalidRows.length===0,semanticKey};
+    return {source,fileName:options.fileName||'',fileHash:options.fileHash||'',asOf:options.asOf||'',importedAt:new Date().toISOString(),rawRowCount:acceptedRowCount+invalidRows.length+filteredRows,acceptedRowCount,blankRowCount,filteredRows,repeatedMaterials:materials.filter(row=>row.rowCount>1).length,duplicateExtraRows,materials,totals:{materials:materials.length,quantity:Object.keys(byUnit).length===1?Object.values(byUnit)[0]:null,byUnit,availability:materials.every(row=>row.availability!==null)?rounded(materials.reduce((sum,row)=>sum+row.availability,0)):null,totalValueDop:source==='ad'&&materials.every(row=>row.totalValueDop!==null)?knownValueDop:null,knownValueDop,missingValueMaterials:source==='ad'?materials.filter(row=>row.totalValueDop===null).length:0},stockTypes:options.stockTypes||[],quantityBasis:options.quantityBasis||'quantity',unitDefault:options.unitDefault||'UND',mapping:{...mapping},headerRow,decimal:options.decimal||'auto',warnings,invalidRows,valuationExceptions,valid:acceptedRowCount>0&&invalidRows.length===0,semanticKey};
   }
   function compare(ct,ad) {
     if(ct?.valid===false||ad?.valid===false)return {ready:false,rows:[],summary:{},issues:['Hay filas no válidas en los reportes. Corrige la carga antes de comparar.']};
