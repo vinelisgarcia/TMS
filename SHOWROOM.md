@@ -37,6 +37,14 @@ compartida. El formato numérico de ceros iniciales se conserva solo en la colum
 de referencia y únicamente cuando el valor base es un entero seguro. Los
 encabezados y las filas se mantienen en sus coordenadas reales de Excel.
 
+
+Para el stock virtual, un importe vacío se conserva como «Sin valoración» y un
+cero explícito se conserva como RD$0. Si el importe es ilegible o tiene valor
+distinto de cero sin moneda DOP confirmada, la vista previa permite aceptar la
+carga sin esos importes. Las cantidades se conservan y las excepciones quedan
+registradas con fila y motivo. Los errores de código o cantidad bloquean la
+carga; no se descartan filas ni se convierten monedas.
+
 ## Referencias pendientes de alta
 
 Cuando el conteo físico registra una cantidad positiva para una referencia que

@@ -35,6 +35,34 @@ const initial=()=>({version:1,sources:{ct:null,ad:null},cases:{},settings:{sameS
   }
   const ct=Buffer.from('Material;Description;Quantity;Unit of measurement;Warehouse;Batchnumber\nA;Articulo A;12;Piece;1015;L1\nA;Articulo A;8;Piece;1015;L2\nB;Articulo B;5;Piece;1015;L1\nC;Articulo C;2;Piece;1015;L1\n0007;Articulo igual;4;Piece;1015;L1\nZERO;Conteo cero;0;Piece;1015;L1');
   try{
+    const review=await pageFor();
+    const poor=Buffer.from(['Material;Cantidad;Valor calculado;Moneda','DOP1;5;160;DOP','ZERO1;2;0;','BLANK1;4;;',...Array.from({length:7},(_,i)=>'EX'+(i+1)+';3;50;')].join('\n'));
+    const showPreview=async (name,buffer)=>{
+      await review.locator('#showroomADFile').setInputFiles({name,mimeType:'text/csv',buffer});
+      await review.locator('#showroomAsOf').fill('2026-12-15');
+      await review.locator('[data-show-inv="preview"]').click();
+    };
+    await showPreview('virtual-error.csv',poor);
+    assert.match(await review.locator('#showroomImportPreview').innerText(),/7 filas con errores de valoración/);
+    assert.equal(await review.locator('#showroomConfirmImport').isEnabled(),false);
+    await review.locator('#showroomAcceptValuationExceptions').check();
+    assert.equal(await review.locator('#showroomConfirmImport').isEnabled(),true);
+    await review.locator('#showroomAsOf').fill('2026-12-16');
+    await review.locator('[data-show-inv="preview"]').click();
+    assert.equal(await review.locator('#showroomConfirmImport').isEnabled(),false);
+    await review.locator('#showroomAcceptValuationExceptions').check();
+    await review.locator('#showroomConfirmImport').click();
+    await review.waitForFunction(()=>TMSShowroom.getSyncState().phase==='synced'&&!document.getElementById('showroomImportDialog'));
+    const checked=await review.evaluate(()=>TMSShowroom.getState().sources.ad);
+    assert.equal(checked.acceptedRowCount,10);assert.equal(checked.totals.quantity,32);
+    assert.equal(checked.valuationExceptions.length,7);
+    assert.equal(checked.materials.find(row=>row.code==='ZERO1').totalValueDop,0);
+    assert.ok(checked.materials.filter(row=>row.code==='BLANK1'||row.code.startsWith('EX')).every(row=>row.totalValueDop===null));
+    await showPreview('virtual-qty-error.csv',Buffer.concat([poor,Buffer.from('\nBAD;no;30;')]));
+    assert.match(await review.locator('#showroomImportPreview').innerText(),/La carga completa está bloqueada/);
+    assert.equal(await review.locator('#showroomAcceptValuationExceptions').isVisible(),false);
+    assert.equal(await review.locator('#showroomConfirmImport').isEnabled(),false);
+    await review.close();db.payload=initial();db.revision++;
     const a=await pageFor();assert.match(await a.locator('#showroomMount').innerText(),/Carga los dos reportes/);
     await a.locator('#showroomADFile').setInputFiles({name:'vacio.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.alloc(0)});await a.waitForFunction(()=>document.getElementById('showroomMessage').textContent.includes('0 bytes'));
     await upload(a,'ct',{name:'CT.csv',mimeType:'text/csv',buffer:ct});assert.equal(await a.evaluate(()=>TMSShowroom.getState().sources.ct.materials.find(row=>row.code==='A').quantity),20);
