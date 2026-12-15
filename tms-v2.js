@@ -2174,7 +2174,7 @@
     const calendarTransitIndex = TMSDomain.indexTransit(APP.transitMaterials);
     currentMonth.semanas.forEach((semana, weekIndex) => {
       html.push(`<section class="cal-month-section">
-        <div class="cal-week-title">Semana ${weekIndex + 1}<span>${semana.nombre}</span></div>
+        <div class="cal-week-title"><div class="calendar-week-date"><strong>Semana ${weekIndex + 1}</strong><span>${escapeHtml(semana.nombre)}</span></div><button type="button" class="calendar-week-png" onclick="exportarSemanaCalendarioPNG(${weekIndex},this)" aria-label="Exportar semana ${weekIndex + 1} en PNG">Exportar PNG</button></div>
         <div class="cal-semana">`);
       semana.dias.forEach(fecha => {
         const isHol = isHoliday(fecha);
@@ -3049,6 +3049,39 @@
     } catch (error) {
       console.error('Error procesando foto:', error);
       alert('No se pudo preparar la foto del camión.');
+    }
+  };
+
+  window.exportarSemanaCalendarioPNG = async function exportarSemanaCalendarioPNG(weekIndex,button) {
+    if (!APP.currentUserProfile?.activo || !hasPermission('calendario','ver') || button?.disabled) return;
+    const week = APP.calMeses?.[APP.calMesIdx]?.semanas?.[weekIndex];
+    if (!week?.dias?.length) return alert('No se encontró la semana seleccionada.');
+    const search = text(document.getElementById('calSearch')?.value).toLowerCase();
+    const days = week.dias.map(date => ({
+      date, holiday:isHoliday(date),
+      lanes:getTruckOptions().map(truck=>({
+        truck:getTruckLabel(truck),
+        groups:(APP.rutas[date]?.[truck]||[]).filter(group=>
+          !search||[group.nombre,group.codigo,group.pedidoCliente,group.zona].some(value=>text(value).toLowerCase().includes(search))
+        ).map(group=>{
+          const ids=uniqueTexts((group.items||[]).map(item=>text(item.tripId)));
+          return { name:group.nombre||group.codigo||'Cliente sin identificar',
+            route:group.rutaNombre||group.zona||'Sin ruta asignada',
+            trips:ids.length?'Salida '+ids.join(', '):'',
+            status:group.deliveryStatus||'',partial:!!group.routePartial,done:!!group.cumplida };
+        })
+      })).filter(lane=>lane.groups.length)
+    }));
+    if (!days.some(day=>day.lanes.length)) return alert('No hay despachos en esta semana con el filtro actual.');
+    const label=button?.textContent;
+    if(button){button.disabled=true;button.textContent='Preparando imagen…';}
+    try{
+      if (!window.CalendarWeekImage) throw new Error('Recarga el calendario para habilitar la exportación.');
+      await window.CalendarWeekImage.download({days,filtered:!!search});
+    }catch(error){
+      alert('No se pudo exportar la semana. '+error.message);
+    }finally{
+      if(button){button.disabled=false;button.textContent=label;}
     }
   };
 
