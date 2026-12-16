@@ -1,0 +1,111 @@
+#settingsNavigation{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:6px;border:1px solid var(--border);border-radius:14px;background:var(--surface-2)}
+#settingsNavigation button{flex:1 1 auto;min-height:42px;padding:8px 14px;border:0;border-radius:10px;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+#settingsNavigation button[aria-selected=true]{background:var(--surface);color:var(--primary);box-shadow:0 2px 9px #112a3f15}
+#configClientes[data-settings-panel]>.theme-settings-card,#configClientes[data-settings-panel]>.settings-client-toolbar,#configClientes[data-settings-panel]>.config-grid,#configClientes[data-settings-panel]>#auditCreateClient,#configClientes[data-settings-panel]>#auditTariffConfig,#configClientes[data-settings-panel]>#configExtrasMount{display:none!important}
+#configClientes[data-settings-panel=clientes]>.settings-client-toolbar{display:block!important}
+#configClientes[data-settings-panel=clientes]>.config-grid{display:grid!important}
+#configClientes[data-settings-panel=clientes]>#auditCreateClient.settings-create-open{display:block!important}
+#configClientes[data-settings-panel=rutas]>#configExtrasMount,#configClientes[data-settings-panel=accesos]>#configExtrasMount{display:block!important}
+#configClientes[data-settings-panel=rutas] #configExtrasMount>:not(:first-child),#configClientes[data-settings-panel=accesos] #configExtrasMount>:not(#accessSettings){display:none!important}
+#configClientes[data-settings-panel=costos]>#auditTariffConfig,#configClientes[data-settings-panel=apariencia]>.theme-settings-card{display:block!important}
+#configClientes .settings-client-toolbar .view-toolbar{display:flex;align-items:center;gap:8px}
+#configClientes .settings-client-toolbar #configSearch{flex:1 1 220px;min-width:160px;max-width:340px}
+#configClientes .settings-client-toolbar #configRouteFilter{flex:1 1 175px;min-width:160px;max-width:220px;width:auto}
+#configClientes .settings-client-toolbar .btn{min-height:40px}
+#configClientes .config-client-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,145px);gap:8px;align-items:center;padding:8px;border-bottom:1px solid var(--border)}
+#configClientes .config-client-row.active{background:color-mix(in srgb,var(--primary) 8%,var(--surface))}
+#configClientes .config-client-item{min-width:0;padding:5px 4px;background:transparent;border:0}
+#configClientes .config-client-item strong,#configClientes .config-client-item span{display:block;overflow-wrap:anywhere}
+#configClientes .config-client-item span{margin-top:4px;font-size:11px;color:var(--muted)}
+#configClientes .config-route-quick{min-width:0;margin:0}
+#configClientes .config-route-quick>span{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}
+#configClientes .config-route-quick select{min-width:0;width:100%;font-size:12px}
+#configClientes .config-help-note{padding:12px}
+@media(max-width:900px){
+ #settingsNavigation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-bottom:12px}
+ #settingsNavigation button{min-height:42px;padding:8px 5px;font-size:12px;line-height:1.2}
+ #configClientes .settings-client-toolbar .view-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #configClientes .settings-client-toolbar #configSearch,#configClientes .settings-client-toolbar #configRouteFilter{width:100%;min-width:0;max-width:none}
+ #configClientes .settings-client-toolbar #configSearch{grid-column:1 / -1}
+ #configClientes .settings-client-toolbar #configResumen{grid-column:1 / -1;justify-self:start}
+ #configClientes .config-client-list{max-height:300px;overflow:auto}
+ #configClientes .config-grid{gap:10px}
+ #configClientes .config-client-row{grid-template-columns:minmax(0,1fr) minmax(110px,42%)}
+ #configClientes #configEditor{scroll-margin-top:12px}
+}
+#configClientes .settings-more{position:relative;min-width:130px;z-index:5}
+#configClientes .settings-more summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);font-size:12px;font-weight:700;cursor:pointer;list-style:none}
+#configClientes .settings-more summary::after{content:'⌄';font-size:16px}
+#configClientes .settings-more>div{position:absolute;right:0;top:calc(100% + 6px);display:grid;gap:6px;min-width:220px;padding:8px;border:1px solid var(--border);border-radius:12px;background:var(--surface);box-shadow:0 12px 30px #17243b22}
+#configClientes .settings-more>div .btn{width:100%;justify-content:center}
+@media(max-width:900px){
+ body #configClientes .settings-client-toolbar .view-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #configClientes .settings-client-toolbar #configRouteFilter{grid-column:1 / -1}
+ #configClientes .settings-more{min-width:0}
+ #configClientes .settings-more summary{width:100%}
+ #configClientes .settings-client-toolbar #configResumen{grid-column:1 / -1}
+}
+/* Compact client directory and detail form, preserving the reading-size control. */
+#configClientes .config-grid{grid-template-columns:minmax(340px,44%) minmax(0,1fr);align-items:start}
+#configClientes .config-client-row{grid-template-columns:minmax(0,1fr) minmax(105px,130px);gap:6px;padding:4px 8px;min-height:44px}
+#configClientes .config-client-item{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+#configClientes .config-client-item strong,#configClientes .config-client-item span{display:inline;font-size:12px;line-height:inherit}
+#configClientes .config-client-item span{margin:0;color:var(--muted);font-weight:400}
+#configClientes .config-route-quick select{min-height:34px;padding:5px 7px;font-size:12px}
+#configClientes #configEditor{min-width:0;padding:18px}
+#configClientes .config-editor-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+#configClientes .config-editor-fields .form-row{min-width:0;margin:0}
+#configClientes .config-editor-fields .form-row label{margin-bottom:4px}
+#configClientes .config-editor-fields textarea{min-height:58px;resize:vertical}
+#configClientes .config-editor-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#configClientes .theme-settings-card{max-width:560px;padding:18px}
+#configClientes .theme-settings-head{margin-bottom:14px}
+#configClientes .theme-select-label{display:block;margin-bottom:6px;color:var(--muted);font-size:12px;font-weight:700}
+#configClientes #themeSelect{max-width:320px;min-height:42px}
+@media(max-width:900px){
+ #configClientes .config-grid{grid-template-columns:minmax(0,1fr)!important}
+ #configClientes .config-client-row{grid-template-columns:minmax(0,1fr) minmax(98px,37%)}
+ #configClientes #configEditor{padding:14px}
+}
+@media(max-width:480px){
+ #configClientes .config-editor-fields{grid-template-columns:minmax(0,1fr)}
+ #configClientes .config-client-list{max-height:290px}
+}
+
+#configClientes .config-editor-meta{margin:3px 0 14px;color:var(--muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+#clientReportOpen{white-space:normal}
+#clientReportDialog[open]{position:fixed;inset:0;margin:auto;width:min(780px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto;padding:0;border:1px solid var(--border);border-radius:20px;background:var(--surface);color:var(--text);box-shadow:0 24px 80px #0d223855}
+#clientReportDialog::backdrop{background:#0d1f32aa;backdrop-filter:blur(5px)}
+#clientReportDialog>header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--border)}
+#clientReportDialog>header h2{margin:0;font-size:19px}
+#clientReportDialog>header button{width:38px;height:38px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-size:23px;cursor:pointer}
+#clientReportDialog .client-report-status{margin:0;padding:0 22px;color:var(--muted);font-size:12px}
+#clientReportDialog .client-report-status:not(:empty){padding-top:12px}
+#clientReportDialog .client-report-preview{margin:18px 22px;border:1px solid #dae5e9;border-radius:12px;overflow:hidden;background:#fff;color:#17384c}
+#clientReportDialog .client-report-brand{display:flex;justify-content:space-between;gap:10px;padding:14px 18px;background:#17384c;color:white;font-size:11px;font-weight:700;letter-spacing:.05em}
+#clientReportDialog .client-report-brand span{font-size:10px;opacity:.85}
+#clientReportDialog .client-report-inner{padding:20px}
+#clientReportDialog .client-report-eyebrow{margin:0;color:#087f8c;font-size:10px;font-weight:800;letter-spacing:.12em}
+#clientReportDialog .client-report-inner h3{margin:7px 0;font-size:22px;color:#17384c}
+#clientReportDialog .client-report-inner>p{font-size:12px;line-height:1.5;color:#627b8a;overflow-wrap:anywhere}
+#clientReportDialog .client-report-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0}
+#clientReportDialog .client-report-metrics>div{display:grid;gap:4px;padding:12px;border-radius:9px;background:#f0f6f8;color:#17384c}
+#clientReportDialog .client-report-metrics strong{font-size:21px}
+#clientReportDialog .client-report-metrics span{font-size:11px;color:#5a7889}
+#clientReportDialog .client-report-inner h4{margin:18px 0 8px;font-size:14px}
+#clientReportDialog .client-report-table{overflow:auto}
+#clientReportDialog table{width:100%;border-collapse:collapse;font-size:12px}
+#clientReportDialog th,#clientReportDialog td{padding:9px;border-bottom:1px solid #e6eef1;text-align:left;overflow-wrap:anywhere}
+#clientReportDialog th{background:#eaf4f5;color:#246674}
+#clientReportDialog .client-report-caption{margin-top:16px}
+#clientReportDialog>footer{display:flex;justify-content:flex-end;gap:8px;padding:0 22px 20px}
+@media(max-width:600px){
+ #clientReportDialog>header{padding:14px 16px}
+ #clientReportDialog .client-report-preview{margin:12px}
+ #clientReportDialog .client-report-inner{padding:15px}
+ #clientReportDialog .client-report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #clientReportDialog>footer{padding:0 12px 16px}
+ #clientReportDialog>footer .btn{flex:1;min-width:0}
+}
+
+@media(max-width:900px){#configClientes .settings-client-toolbar #clientReportOpen{grid-column:1 / -1}}

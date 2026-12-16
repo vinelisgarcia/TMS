@@ -1,7 +1,7 @@
 # Prototipo de despachos · Jamaica y RD
 
-Vista de revisión con datos ficticios, separada del TMS operativo. Sirve el repositorio desde su raíz y abre `/prototypes/jamaica/`. No requiere Supabase ni guarda los archivos que se carguen; la sesión se borra al recargar. El prototipo no actualiza rutas o inventarios reales.
+Vista de revisión con datos ficticios, separada del TMS operativo. Sirve el repositorio desde su raíz y abre `/prototypes/jamaica/`. No requiere Supabase ni guarda los archivos que se carguen; recargar borra la sesión. No actualiza rutas ni inventarios reales.
 
-Excel: usar `País de despacho` (JM o RD), o usar pestañas `Jamaica` / `RD`. PDF: usar una tabla de texto con encabezados repetidos por página; el PDF de ejemplo permite verificar el formato. Las facturas, packing lists, recepciones de almacén y documentos de aduanas no son órdenes de entrega al cliente.
+Excel: usa la columna `País de despacho` (JM o RD), o pestañas Jamaica / RD. PDF: usa una tabla de texto con encabezados repetidos por página; hay un PDF de ejemplo. Facturas, packing lists, recepciones y documentos de aduanas no se tratan como órdenes de entrega al cliente.
 
-Los lectores vendorizados mantienen exactamente el contenido de las versiones fijadas en el TMS y se conservan aquí las rutas relativas de la vista verificada. Esta rama no conecta módulos ni cambia el calendario actual. Antes de una integración se necesita una muestra de despacho a cliente final, validación del alcance por país y permisos, y pruebas con los datos separados.
+Los lectores incluidos son los mismos archivos que las versiones fijadas en el TMS. Esta rama no conecta módulos ni modifica el calendario existente. La integración necesita validar una muestra de despachos a clientes finales, el alcance de país y los permisos, y probar que no modifica las operaciones existentes.

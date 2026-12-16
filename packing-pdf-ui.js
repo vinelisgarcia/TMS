@@ -1,0 +1,97 @@
+(function(){
+ 'use strict';
+ const P=window.TMSPackingPDFDomain,esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const state={documents:[],audit:[],bases:new Map(),busy:false,generation:0,controller:null};let options;
+ const read=(line,field)=>field==='FACTURA'?line.source.invoice:field==='CANTIDAD_FACTURA'?line.data.CANTIDAD:line.data[field];
+ const write=(line,field,value)=>{if(field==='FACTURA')line.source.invoice=value;else line.data[field]=value;};
+ const same=(a,b)=>String(a??'')===String(b??'');
+ const editable=()=>options.can('editar')&&options.can('importar')&&!options.isBusy()&&!state.busy;
+ const fieldKey=(id,field)=>JSON.stringify([id,field]);
+ const notify=message=>{document.getElementById('packingPdfStatus').textContent=message;};
+ const changed=()=>options.onChange();
+ function analyze(doc){return P.analyze(doc,options.getLines());}
+ function init(config){
+  options=config;document.getElementById('packingInvoiceMount').innerHTML=`<section class="card"><div class="packing-section-head"><div><h2>3 · Documentos PDF</h2><p>Facturas, packing lists y documentos de transporte. OCR automático en español e inglés para escaneos.</p></div><span>Lectura local</span></div><label class="packing-upload packing-pdf-upload">Agregar documentos PDF<input id="packingInvoiceFiles" type="file" accept=".pdf,application/pdf" multiple><small>Los datos detectados se revisan antes de incorporarlos al packing list.</small></label><div class="packing-pdf-progress"><p id="packingPdfStatus" role="status"></p><button id="packingPdfCancel" class="btn btn-outline" hidden>Cancelar lectura</button></div><div id="packingPdfDocuments" class="packing-pdf-documents"></div></section>`;
+  document.getElementById('packingInvoiceFiles').onchange=event=>importFiles([...event.target.files]);
+  document.getElementById('packingPdfCancel').onclick=()=>state.controller?.abort();
+  document.getElementById('packingPdfDocuments').onclick=event=>{const open=event.target.closest('[data-pdf-open]'),remove=event.target.closest('[data-pdf-remove]');if(open)openReview(open.dataset.pdfOpen);if(remove)removeDocument(remove.dataset.pdfRemove);};refresh();
+ }
+ function refresh(){
+  if(!options)return;const input=document.getElementById('packingInvoiceFiles');if(!input)return;input.disabled=!options.can('importar')||state.busy||options.isBusy();document.getElementById('packingPdfCancel').hidden=!state.busy;
+  document.getElementById('packingPdfDocuments').innerHTML=state.documents.map(doc=>{const a=analyze(doc);return `<article><div><strong>${esc(doc.name)}</strong><p>${esc(a.kind)} · ${doc.pages.length} páginas · ${a.facts.length} datos propuestos${doc.pages.some(page=>page.method==='ocr'||page.method==='mixed')?' · OCR aplicado':''}${doc.pages.some(page=>page.reviewRequired&&!doc.reviewedPages.includes(page.page))?' · Revisión visual pendiente':''}</p>${!options.getLines().length?'<p>Carga la planilla para cruzar los artículos.</p>':''}</div><div class="packing-pdf-actions"><button class="btn btn-outline" data-pdf-open="${doc.hash}" ${state.busy||options.isBusy()?'disabled':''}>Revisar lectura</button><button class="btn btn-outline" data-pdf-remove="${doc.hash}" ${!options.can('importar')||state.busy||options.isBusy()?'disabled':''}>Retirar PDF</button></div></article>`;}).join('');
+ }
+ async function importFiles(files){
+  if(!files.length||!options.can('importar')||state.busy||options.isBusy())return;state.busy=true;const generation=state.generation,account=options.account(),controller=new AbortController();state.controller=controller;notify('Leyendo documentos PDF…');changed();
+  try{
+   const documents=[],skipped=[];
+   for(const file of files){
+    if(file.size>50*1024*1024)throw new Error(file.name+' supera 50 MB. Divide el documento.');
+    const buffer=await file.arrayBuffer();if(!new TextDecoder('ascii').decode(buffer.slice(0,1024)).includes('%PDF-'))throw new Error('El archivo no contiene un PDF válido: '+file.name);if(controller.signal.aborted)throw new DOMException('Lectura cancelada.','AbortError');const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',buffer))].map(v=>v.toString(16).padStart(2,'0')).join('');
+    if([...state.documents,...documents].some(doc=>doc.hash===hash)){skipped.push(file.name);continue;}
+    if([...state.documents,...documents].some(doc=>doc.name===file.name))throw new Error('Ya existe '+file.name+'. Retira su versión anterior antes de cargarla de nuevo.');
+    const doc=await TMSPackingPDFReader.read(buffer,file.name,(page,total,detail={})=>{if(generation!==state.generation||controller.signal.aborted)return;const stage={text:'Leyendo texto',render:'Preparando imagen',load:'Preparando OCR',ocr:'Reconociendo texto (OCR)'}[detail.stage]||'Leyendo';notify(stage+' · '+file.name+' · página '+page+' de '+total+(detail.stage==='ocr'?' · '+Math.round((detail.progress||0)*100)+'%':'')+'…');},{signal:controller.signal,onPassword:requestPassword});
+    if(generation!==state.generation||account!==options.account()||!options.can('importar'))throw new Error('El acceso o la sesión cambió. No se incorporó la selección.');
+    documents.push({...doc,hash,invoiceOverride:'',reviewedPages:[]});
+   }
+   state.documents.push(...documents);notify(documents.length+' PDF procesados.'+(skipped.length?' Se omitieron '+skipped.length+' archivos ya cargados.':'')+(documents.some(doc=>doc.pages.some(page=>page.reviewRequired))?' Hay páginas que requieren revisión visual.':''));
+  }catch(error){if(generation===state.generation)notify(error.name==='AbortError'?'Lectura cancelada. No se incorporó esta selección.':'No se incorporó esta selección: '+error.message);}finally{if(generation===state.generation){state.busy=false;state.controller=null;document.getElementById('packingInvoiceFiles').value='';changed();}}
+ }
+ function requestPassword({name,incorrect,signal}){
+  return new Promise(resolve=>{
+   let modal=document.getElementById('packingPdfPassword');if(modal)modal.remove();modal=document.createElement('dialog');modal.id='packingPdfPassword';modal.className='calendar-dispatch-dialog';modal.setAttribute('aria-labelledby','packingPdfPasswordTitle');
+   modal.innerHTML=`<form><h2 id="packingPdfPasswordTitle">PDF protegido</h2><p>${esc(name)}</p><p>${incorrect?'La contraseña es incorrecta. Inténtalo de nuevo.':'Introduce la contraseña para leer este documento.'}</p><label>Contraseña<input class="form-control" type="password" autocomplete="off" required></label><div class="packing-pdf-actions"><button class="btn btn-outline" type="button" data-password-cancel>Cancelar</button><button class="btn btn-primary" type="submit">Abrir PDF</button></div></form>`;document.body.appendChild(modal);
+   let finished=false;const finish=value=>{if(finished)return;finished=true;signal?.removeEventListener('abort',cancel);modal.close();modal.remove();resolve(value);};const cancel=()=>finish(null);
+   modal.oncancel=event=>{event.preventDefault();state.controller?.abort();cancel();};modal.querySelector('[data-password-cancel]').onclick=()=>{state.controller?.abort();cancel();};modal.querySelector('form').onsubmit=event=>{event.preventDefault();finish(modal.querySelector('input').value);};signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)cancel();else{modal.showModal();modal.querySelector('input').focus();}
+  });
+ }
+ function removeDocument(hash){
+  if(!options.can('importar')||state.busy||options.isBusy())return;
+  if(state.audit.some(entry=>entry.docHash===hash&&entry.active)&&!options.can('editar')){notify('Necesitas permiso de edición para retirar un PDF cuyos datos ya se incorporaron.');return;}
+  const keys=new Set(state.audit.filter(entry=>entry.docHash===hash&&entry.active).map(entry=>fieldKey(entry.lineId,entry.field)));
+  for(const key of keys){
+   const [id,field]=JSON.parse(key),line=options.getLines().find(line=>line.id===id),all=state.audit.filter(entry=>entry.active&&entry.lineId===id&&entry.field===field),remaining=all.filter(entry=>entry.docHash!==hash);
+   if(line&&same(read(line,field),all.at(-1)?.value))write(line,field,remaining.length?remaining.at(-1).value:state.bases.get(key));
+   if(!remaining.length)state.bases.delete(key);
+  }
+  state.audit.filter(entry=>entry.docHash===hash).forEach(entry=>{entry.active=false;entry.status='Documento retirado';});state.documents=state.documents.filter(doc=>doc.hash!==hash);notify('PDF retirado.'+(keys.size?' Sus datos vigentes se restauraron a los valores anteriores.':''));changed();
+ }
+ function invalidate(lineId,fields){
+  fields.forEach(field=>{state.audit.filter(entry=>entry.active&&entry.lineId===lineId&&entry.field===field).forEach(entry=>{entry.active=false;entry.status='Modificado manualmente';});state.bases.delete(fieldKey(lineId,field));});
+ }
+ function prune(){const ids=new Set(options.getLines().map(line=>line.id));state.audit=state.audit.filter(entry=>ids.has(entry.lineId));for(const key of state.bases.keys())if(!ids.has(JSON.parse(key)[0]))state.bases.delete(key);}
+ function clear(){state.controller?.abort();state.controller=null;state.generation++;state.documents=[];state.audit=[];state.bases.clear();state.busy=false;document.getElementById('packingPdfDialog')?.close();if(document.getElementById('packingPdfStatus'))notify('');refresh();}
+ function openReview(hash){
+  if(!options.can('ver')||state.busy||options.isBusy())return;const doc=state.documents.find(doc=>doc.hash===hash);if(!doc)return;
+  const result=analyze(doc);let modal=document.getElementById('packingPdfDialog');if(!modal){modal=document.createElement('dialog');modal.id='packingPdfDialog';modal.className='calendar-dispatch-dialog';modal.setAttribute('aria-labelledby','packingPdfTitle');document.body.appendChild(modal);}
+  modal.innerHTML=`<header><div><p>${esc(result.kind)} · Lectura PDF</p><h2 id="packingPdfTitle">${esc(doc.name)}</h2><p>${doc.pages.length} páginas${result.invoiceNos.length?' · Factura: '+esc(result.invoiceNos.join(' / ')):''}</p></div><button class="btn btn-outline" data-pdf-close>Cerrar</button></header>${doc.pages.some(page=>page.reviewRequired&&!doc.reviewedPages.includes(page.page))?'<p class="packing-pdf-warning">Hay páginas con lectura incompleta o de baja confianza. Revisa su imagen y confirma la revisión al final.</p>':''}<label class="packing-pdf-invoice-label">Factura asociada para el cruce (opcional)<input id="packingPdfInvoiceOverride" class="form-control" value="${esc(doc.invoiceOverride)}" placeholder="Usar el número detectado" ${!editable()?'disabled':''}></label><p>Revisa cada valor y su línea de destino. Los pesos de bulto solo se proponen cuando el PDF los identifica como tales y especifica la unidad.</p><div class="packing-pdf-actions"><button class="btn btn-outline" data-pdf-select-new ${!editable()?'disabled':''}>Seleccionar datos nuevos</button><button class="btn btn-primary" data-pdf-apply ${!editable()?'disabled':''}>Aplicar datos seleccionados</button></div><p id="packingPdfReviewStatus" role="status"></p><div class="table-wrap"><table class="data-table packing-pdf-facts"><thead><tr><th>Usar</th><th>Artículo / página</th><th>Campo</th><th>Valor leído</th><th>Línea de destino</th><th>Valor actual</th><th>Evidencia</th></tr></thead><tbody>${result.facts.map((fact,index)=>`<tr data-pdf-fact="${index}"><td><input type="checkbox" data-pdf-selected aria-label="Aplicar ${esc(fact.field)} de página ${fact.page}"></td><td>${esc(fact.reference)}<small>Página ${fact.page}${fact.method==='ocr'?' · OCR':''}</small></td><td>${esc(fact.field==='FACTURA'?'Factura de origen':fact.field==='CANTIDAD_FACTURA'?'Cantidad en factura':fact.field)}</td><td>${esc(fact.value)}</td><td><select class="form-control" data-pdf-target aria-label="Línea de destino para ${esc(fact.field)}">${fact.targetIds.length!==1?'<option value="">'+(fact.targetIds.length?'Elige una línea':'Sin coincidencia de factura y referencia')+'</option>':''}${fact.targetIds.map(id=>{const line=options.getLines().find(line=>line.id===id);return `<option value="${esc(id)}">${esc(line.data.ARTICULO)} · ${esc(line.source.invoice||'Sin factura')} · ${esc(line.data.ALBARAN)} · ${line.data.CANTIDAD}</option>`;}).join('')}</select></td><td data-pdf-current></td><td class="packing-pdf-evidence">${esc(fact.evidence)}</td></tr>`).join('')||'<tr><td colspan="7">Documento leído. No se detectaron campos con una referencia y etiqueta inequívocas para la planilla. Revisa el contenido por página y completa los datos necesarios.</td></tr>'}</tbody></table></div><details class="packing-pdf-text"><summary>Ver texto leído por página</summary>${doc.pages.map(page=>`<section><h3>Página ${page.page} · ${esc({text:'Texto',ocr:'OCR',mixed:'Texto + OCR',blank:'En blanco'}[page.method]||'Texto')}${page.confidence!==null?' · Confianza OCR '+page.confidence+'%':''}</h3>${page.error?`<p class="packing-pdf-warning">${esc(page.error)}</p>`:''}${page.preview?`<details class="packing-pdf-preview"><summary>Ver imagen de la página</summary><img loading="lazy" src="${page.preview}" alt="Página ${page.page} del documento"></details>`:''}<pre>${esc(page.text)||(page.method==='blank'?'Página en blanco.':'Sin texto reconocido.')}</pre>${page.reviewRequired?`<label class="packing-pdf-ack"><input type="checkbox" data-pdf-reviewed="${page.page}" ${doc.reviewedPages.includes(page.page)?'checked':''} ${!editable()?'disabled':''}> Revisé visualmente esta página y completaré manualmente los datos que falten.</label>`:''}</section>`).join('')}</details>`;
+  const headings=[...modal.querySelectorAll('.packing-pdf-facts thead th')].map(th=>th.textContent.trim());
+  modal.querySelectorAll('.packing-pdf-facts tbody tr').forEach(row=>{if(row.cells.length===headings.length)[...row.cells].forEach((cell,index)=>cell.dataset.mobileLabel=headings[index]);});
+  const reviewStatus=modal.querySelector('#packingPdfReviewStatus');
+  modal.querySelectorAll('[data-pdf-reviewed]').forEach(input=>input.onchange=()=>{if(!editable())return;doc.reviewedPages=doc.reviewedPages.filter(page=>page!==Number(input.dataset.pdfReviewed));if(input.checked)doc.reviewedPages.push(Number(input.dataset.pdfReviewed));changed();});
+  function rowState(row){const fact=result.facts[Number(row.dataset.pdfFact)],select=row.querySelector('[data-pdf-target]'),line=options.getLines().find(line=>line.id===select.value),checkbox=row.querySelector('[data-pdf-selected]'),current=row.querySelector('[data-pdf-current]');current.textContent=line?(read(line,fact.field)??''):'—';if(fact.readOnly){current.textContent+=line&&!same(read(line,fact.field),fact.value)?' · Difiere: revisar cantidad':' · Solo comparación';}checkbox.disabled=!!fact.readOnly||!editable()||!line||same(read(line,fact.field),fact.value);select.disabled=!editable()||!fact.targetIds.length;if(checkbox.disabled)checkbox.checked=false;}
+  modal.querySelectorAll('[data-pdf-fact]').forEach(row=>{rowState(row);row.querySelector('select').onchange=()=>rowState(row);});
+  modal.querySelector('[data-pdf-close]').onclick=()=>modal.close();
+  modal.querySelector('#packingPdfInvoiceOverride').onchange=event=>{doc.invoiceOverride=event.target.value.trim();openReview(hash);};
+  modal.querySelector('[data-pdf-select-new]').onclick=()=>{
+   const values=new Map();result.facts.forEach(fact=>{if(fact.targetIds.length===1){const key=fieldKey(fact.targetIds[0],fact.field);if(!values.has(key))values.set(key,new Set());values.get(key).add(String(fact.value));}});
+   modal.querySelectorAll('[data-pdf-fact]').forEach(row=>{const fact=result.facts[Number(row.dataset.pdfFact)],line=options.getLines().find(line=>line.id===row.querySelector('select').value),input=row.querySelector('[data-pdf-selected]');input.checked=!input.disabled&&!!line&&(read(line,fact.field)==null||read(line,fact.field)==='')&&values.get(fieldKey(line.id,fact.field))?.size===1;});
+  };
+  modal.querySelector('[data-pdf-apply]').onclick=()=>{
+   if(!editable())return;const selected=[],keys=new Map();
+   for(const row of modal.querySelectorAll('[data-pdf-fact]')){
+    if(!row.querySelector('[data-pdf-selected]').checked)continue;const fact=result.facts[Number(row.dataset.pdfFact)],id=row.querySelector('[data-pdf-target]').value,line=options.getLines().find(line=>line.id===id);if(fact.readOnly||!line||!fact.targetIds.includes(id)){reviewStatus.textContent='Selecciona una línea de destino y un campo válido.';return;}
+    const key=fieldKey(id,fact.field);if(keys.has(key)&&!same(keys.get(key),fact.value)){reviewStatus.textContent='Hay dos valores distintos seleccionados para el mismo campo y línea. Elige uno.';return;}keys.set(key,fact.value);selected.push({fact,line,key});
+   }
+   let count=0;for(const {fact,line,key}of selected){const before=read(line,fact.field);if(same(before,fact.value))continue;if(!state.bases.has(key))state.bases.set(key,before);write(line,fact.field,fact.value);state.audit.push({...fact,lineId:line.id,article:line.data.ARTICULO,before,at:new Date().toISOString(),active:true,status:'Aplicado'});count++;}
+   changed();modal.querySelectorAll('[data-pdf-fact]').forEach(row=>rowState(row));reviewStatus.textContent=count+' datos incorporados al packing list.';
+  };
+  modal.onclose=()=>{if(!modal.open)modal.replaceChildren();};if(!modal.open)modal.showModal();
+ }
+ function addSheets(workbook,report){
+  if(!state.documents.length&&!state.audit.length)return;
+  const audit=workbook.addWorksheet('Datos de facturas PDF');audit.columns=[{header:'Documento PDF',key:'file',width:40},{header:'Página',key:'page',width:10},{header:'Fila PDF',key:'row',width:12},{header:'Artículo',key:'article',width:20},{header:'Campo',key:'field',width:24},{header:'Valor',key:'value',width:25},{header:'Valor anterior',key:'before',width:25},{header:'Estado',key:'status',width:32},{header:'Referencia leída',key:'reference',width:28},{header:'Fecha de revisión',key:'at',width:28},{header:'Lectura',key:'method',width:14},{header:'Confianza OCR %',key:'confidence',width:18}];
+  const byId=new Map(report.lines.map(line=>[line.id,line])),latest=new Map();state.audit.filter(entry=>entry.active).forEach(entry=>latest.set(fieldKey(entry.lineId,entry.field),entry));state.audit.filter(entry=>byId.has(entry.lineId)).forEach(entry=>{const current=entry.active&&latest.get(fieldKey(entry.lineId,entry.field))===entry&&same(read(byId.get(entry.lineId),entry.field),entry.value);audit.addRow({...entry,status:current?'Vigente':entry.active?'Sustituido por otro PDF':entry.status});});
+  audit.views=[{state:'frozen',ySplit:1}];audit.getRow(1).font={bold:true,color:{argb:'FFFFFF'}};audit.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'17384C'}};audit.eachRow((row,index)=>{row.alignment={wrapText:true,vertical:'top'};row.height=index===1?28:38;});
+ }
+ window.TMSPackingPDF={init,refresh,importFiles,isBusy:()=>state.busy,clear,prune,invalidate,addSheets,getDocuments:()=>state.documents.map(doc=>({name:doc.name,pages:doc.pages.length,unreadablePages:[...doc.unreadablePages],methods:doc.pages.map(page=>page.method),kind:analyze(doc).kind})),getIssues:()=>state.documents.flatMap(doc=>{const pages=doc.pages.filter(page=>page.reviewRequired&&!doc.reviewedPages.includes(page.page));return pages.length?[{id:doc.name,article:'',field:'Lectura PDF',message:'Revisión visual pendiente en páginas '+pages.map(page=>page.page).join(', ')+'. Abre «Revisar lectura» y comprueba esas páginas.'}]:[];})};
+})();
