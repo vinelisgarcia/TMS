@@ -22,23 +22,25 @@ test('RD planner rejects JM500 before changing the calendar but accepts the lega
  const source=fs.readFileSync(path.join(root,'tms-v2.js'),'utf8');
  const pre=source.slice(source.indexOf('  function parseSAPRows('),source.indexOf('    const items = [];',source.indexOf('  function parseSAPRows(')));
  function invoke(rows){
-   const context={XLSX:{read(){return {SheetNames:['S'],Sheets:{S:{}}}}},extraerFechaDeNombreArchivo:()=>'',fechaToStr:()=>'',rowsFromWorksheet:()=>rows,text:x=>String(x??'').trim(),normKey:x=>dom.norm(x).replaceAll(' ','')};
+   const context={XLSX:{utils:{sheet_to_json:()=>[]},read(){return {SheetNames:['S'],Sheets:{S:{}}}}},extraerFechaDeNombreArchivo:()=>'',fechaToStr:()=>'',rowsFromWorksheet:()=>rows,text:x=>String(x??'').trim(),normKey:x=>dom.norm(x).replaceAll(' ','')};
    return vm.runInNewContext(pre+'\n return rows.length;\n} parseSAPRows(new ArrayBuffer(0),"example.xlsx","plan")',context);
  }
  a.equal(invoke([{Almacén:'RD001'}]),1);a.equal(invoke([{Cliente:'legacy'}]),1);
  a.throws(()=>invoke([{Almacén:'DO001'},{'ID de almacén de expedición':' jm500 '}]),/no se modificó el calendario RD/);
  a.ok(source.indexOf('const parsed = parseSAPRows(event.target.result')<source.indexOf("pushUndoState(isPlan ? 'importar planificación semanal'"));
 });
-test('Bridge blocks non-owner and unbound frames; owner opens with exact Jamaica RPCs',async ()=>{
- const make=()=>({hidden:true,open:false,contentWindow:{},ev:{},attrs:{},removeAttribute(k){delete this[k]},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this.ev[k]=v},close(){this.open=false;this.ev.close?.()},focus(){},showModal(){this.open=true}});
- const ids=Object.fromEntries(['jmDispatchOpen','jmDispatchBack','jmDispatchFrame','jmDispatchBox'].map(k=>[k,make()]));
- const window={},calls=[],p={rol:'Admin',activo:true,email:'another@example.invalid'};
- vm.runInNewContext(fs.readFileSync(path.join(root,'jamaica-dispatch/bridge.js'),'utf8'),{window,APP:{currentUserProfile:p},document:{getElementById:k=>ids[k]},SB:{rpc:async (...v)=>{calls.push(v);return {data:{revision:0,rows:[]}}}}});
- const b=window.TMSJamaicaDispatch, frame=ids.jmDispatchFrame, box=ids.jmDispatchBox;
- a.equal(ids.jmDispatchOpen.hidden,true);await a.rejects(b.read(frame.contentWindow),/No tienes acceso/);
- p.email='vinelis.garcia@hbyalvarez.com';b.refresh();a.equal(ids.jmDispatchOpen.hidden,false);
- ids.jmDispatchOpen.ev.click();a.ok(box.open);await a.rejects(b.read({}),/No tienes acceso/);
- await b.read(frame.contentWindow);await b.save(frame.contentWindow,0,'schedule',[]);a.deepEqual(calls.map(c=>c[0]),['tms_jm_dispatch_read','tms_jm_dispatch_save']);
- ids.jmDispatchBack.ev.click();a.equal(box.open,false);a.equal(frame.src,undefined);
- p.activo=false;b.refresh();a.equal(ids.jmDispatchOpen.hidden,true);a.equal(calls.length,2);
+test('Country controller keeps the owner gate and calls the new Control RPC only from Jamaica',async ()=>{
+ const mk=()=>({hidden:true,contentWindow:{},ev:{},attrs:{},getAttribute(k){return this.attrs[k]},removeAttribute(k){delete this.attrs[k]},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this.ev[k]=v}});
+ const ids=Object.fromEntries(['dispatchCountryTabs','dispatchPanelDO','dispatchPanelJM','jmDispatchFrame','dispatchRDLocal'].map(k=>[k,mk()]));
+ const country=mk();country.dataset={market:'JM'};
+ ids.dispatchCountryTabs.querySelectorAll=()=>[country];
+ const w={},calls=[],p={rol:'Admin',activo:true,email:'another@example.invalid'};
+ vm.runInNewContext(fs.readFileSync(path.join(root,'tms-country-tabs.js'),'utf8'),{window:w,APP:{currentUserProfile:p},document:{getElementById:k=>ids[k]},SB:{rpc:async (...v)=>{calls.push(v);return {data:{revision:0,rows:[]}}}}});
+ const b=w.TMSJamaicaDispatch, frame=ids.jmDispatchFrame;
+ a.equal(ids.dispatchCountryTabs.hidden,true);await a.rejects(b.control(frame.contentWindow,0,'2026-12-16',[]),/No tienes acceso/);
+ p.email='vinelis.garcia@hbyalvarez.com';b.refresh();a.equal(ids.dispatchCountryTabs.hidden,false);
+ country.ev.click();a.equal(ids.dispatchPanelJM.hidden,false);await a.rejects(b.read({}),/No tienes acceso/);
+ await b.read(frame.contentWindow);await b.control(frame.contentWindow,0,'2026-12-16',[]);
+ a.deepEqual(calls.map(c=>c[0]),['tms_jm_dispatch_read','tms_jm_dispatch_control']);
+ p.activo=false;b.refresh();a.equal(ids.dispatchCountryTabs.hidden,true);a.equal(frame.attrs.src,undefined);a.equal(calls.length,2);
 });

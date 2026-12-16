@@ -1,11 +1,11 @@
 'use strict';
-const D=Dispatch, SAP=SapOrders, $=id=>document.getElementById(id), fmt=new Intl.NumberFormat('es-DO',{maximumFractionDigits:3});
+const D=Dispatch, SAP=SapOrders, C=JamaicaControl, $=id=>document.getElementById(id), fmt=new Intl.NumberFormat('es-DO',{maximumFractionDigits:3});
 const display=(iso,options)=>new Intl.DateTimeFormat('es-DO',{...options,timeZone:'UTC'}).format(new Date(iso+'T12:00:00Z'));
 const words=(el,s)=>{el.textContent=s;return el};
 const el=(tag,value,cls)=>{const a=document.createElement(tag);if(value!==undefined)a.textContent=value;if(cls)a.className=cls;return a};
 const titles=['País de despacho','Fecha de despacho','Cliente final','Dirección de entrega','Pedido','Línea','Material','Cantidad','Unidad','Entregado','Ruta','Camión','Viaje'];
 let active='JM', pending=null, selected=Object.fromEntries(Object.keys(D.countries).map(k=>[k,D.monday(D.today(D.countries[k].tz))]));
-let rows=[], revision=null, busy=false;
+let rows=[], revision=null, busy=false, lastControlDate=null;
 function api(){return window.parent!==window?window.parent.TMSJamaicaDispatch:null}
 async function refreshRemote(){
  if(busy)return;
@@ -14,15 +14,15 @@ async function refreshRemote(){
    if(!api())throw Error('Abre este calendario desde Rutas → Calendario en el TMS.');
    const result=await api().read(window);
    if(!Number.isSafeInteger(result?.revision)||!Array.isArray(result?.rows))throw Error('No se recibió un calendario válido.');
-   rows=result.rows;revision=result.revision;pending=null;$('review').hidden=true;
+   rows=result.rows;revision=result.revision;lastControlDate=result.controlDate||null;pending=null;$('review').hidden=true;
    words($('message'),'');render();
  }catch(err){revision=null;pending=null;$('review').hidden=true;words($('message'),err?.message||'No se pudo cargar Jamaica.');}
  finally{busy=false;$('file').disabled=revision===null;$('reload-jm').disabled=false;}
 }
-async function writeRemote(op,payload){
+async function writeRemote(op,payload,date){
  if(revision===null||busy)throw Error('Actualiza el calendario antes de guardar.');
  busy=true;$('file').disabled=true;$('reload-jm').disabled=true;
- try{return await api().save(window,revision,op,payload);}
+ try{return op==='control'?await api().control(window,revision,date,payload):await api().save(window,revision,op,payload);}
  finally{busy=false;$('file').disabled=false;$('reload-jm').disabled=false;}
 }
 $('reload-jm').onclick=refreshRemote;
@@ -32,8 +32,9 @@ function groupRows(source){
  return [...map.values()].sort((a,b)=>a.customer.localeCompare(b.customer,'es'));
 }
 function groupStatus(g){
+ if(g.lines.some(r=>r.needsReview))return 'Por verificar';
  if(g.lines.every(r=>r.delivered===r.quantity))return 'Entregado';
- if(g.lines.some(r=>r.delivered>0))return g.lines.some(r=>r.delivered!==null&&r.delivered<r.quantity)?'Entregado parcial':'Por confirmar';
+ if(g.lines.some(r=>r.delivered>0))return g.lines.some(r=>(C.pending(r)??0)>0)?'Entregado parcial':'Por confirmar';
  if(g.lines.some(r=>r.delivered===null))return 'Sin confirmación';
  return g.route?'Pendiente':'Por asignar';
 }
@@ -45,11 +46,15 @@ function table(cols,data){
  t.append(head,body);const wrap=el('div',undefined,'scroll');wrap.append(t);return wrap;
 }
 function qtyLabel(n,unit){return unit?fmt.format(n)+' '+unit:fmt.format(n)+' (unidad no informada)'}
+function qtyOrUnknown(n,unit){return n==null?'Sin confirmar':qtyLabel(n,unit)}
 function open(g){
  words($('detail-kicker'),D.countries[active].name+' · '+(g.date?display(g.date,{weekday:'long',day:'numeric',month:'long'}):'Por programar'));
  words($('detail-title'),g.customer);
  $('edit-line').replaceChildren();$('edit-line').hidden=true;
- $('detail-data').replaceChildren(el('p',g.address||'Dirección no informada'),el('p',[g.route||'Ruta por asignar',g.truck,g.trip&&'Viaje '+g.trip].filter(Boolean).join(' · ')),pill(groupStatus(g)),table(['Pedido / línea','Material','Previsto','Entregado','Pendiente','Envío planificado'],g.lines.map(r=>[r.order+' / '+r.line,r.material,qtyLabel(r.quantity,r.unit),r.delivered===null?'Sin confirmar':qtyLabel(r.delivered,r.unit),r.sourcePending!=null?qtyLabel(r.sourcePending,r.unit):r.delivered===null?'Sin confirmar':qtyLabel(r.quantity-r.delivered,r.unit),r.shipDate||'No informado'])));
+ $('detail-data').replaceChildren(el('p',g.address||'Dirección no informada'),el('p',[g.route||'Ruta por asignar',g.truck,g.trip&&'Viaje '+g.trip].filter(Boolean).join(' · ')),pill(groupStatus(g)),table(['Pedido / línea','Material','Previsto','Entregado acumulado según SAP','Pendiente anterior','Pendiente actual','Fecha de control','Envío planificado'],g.lines.map(r=>[
+   r.order+' / '+r.line,r.material,qtyLabel(r.quantity,r.unit),qtyOrUnknown(r.delivered,r.unit),
+   qtyOrUnknown(r.previousPending,r.unit),qtyOrUnknown(C.pending(r),r.unit),r.controlDate||'Sin control',r.shipDate||'No informado'
+ ])));
  for(const r of g.lines){
    const b=el('button','Programar '+r.order+' / '+r.line+' · '+r.material,'outline');
    b.addEventListener('click',()=>editLine(r));$('detail-data').append(b)
@@ -140,14 +145,49 @@ function showReview(result){
    $('review').append(confirm);
  }
 }
+function clearPreview(){pending=null;$('review').hidden=true;}
+$('load-mode').onchange=()=>{
+ clearPreview();
+ const control=$('load-mode').value==='control';
+ $('control-date-wrap').hidden=!control;
+ words($('mode-note'),control?'Actualiza cantidades JM500, sin mover pedidos ni cambiar RD.':'Agrega pedidos de Jamaica al calendario.');
+};
+$('control-date').onchange=clearPreview;
+$('control-date').max=D.today(D.countries.JM.tz);
+function showControlReview(result){
+ pending=result;const panel=$('review');panel.hidden=false;
+ panel.replaceChildren(el('h3',result.rows.length+' líneas JM500 para actualizar'),el('p','Fecha del control: '+(result.date||'sin confirmar')),el('p',result.ignored+' filas de otros almacenes omitidas. RD y la programación no cambian.'));
+ const notices=[...result.errors,...result.warnings];
+ if(notices.length){const ul=el('ul',undefined,'issues');ul.append(...notices.map(n=>el('li',n)));panel.append(ul);}
+ if(result.rows.length)panel.append(table(['Pedido / línea','Material','Pendiente anterior','Entregado acumulado según SAP','Pendiente actual'],result.rows.map(({row:r,oldPending,newPending})=>[
+  r.order+' / '+r.line,r.material,qtyOrUnknown(oldPending,r.unit),qtyOrUnknown(r.delivered,r.unit),qtyOrUnknown(newPending,r.unit)
+ ])));
+ if(result.errors.length){panel.append(el('p','No se cambió ningún registro.','note'));return;}
+ const b=el('button','Aplicar control de Jamaica','primary');b.type='button';b.onclick=async()=>{
+   if(pending!==result||busy)return;b.disabled=true;
+   try{
+     await writeRemote('control',result.rows.map(x=>x.row),result.date);
+     await refreshRemote();
+     if(revision!==null)words($('message'),result.rows.length+' líneas de Jamaica actualizadas. La programación no cambió.');
+   }catch(err){words($('message'),err.message);b.disabled=false;}
+ };panel.append(b);
+}
 $('file').onchange=async e=>{
  const file=e.target.files[0];e.target.value='';if(!file||revision===null||busy)return;
+ const mode=$('load-mode').value,startRev=revision;let date=$('control-date').value;
  $('file').disabled=true;pending=null;$('review').hidden=true;words($('message'),'Leyendo archivo en este navegador…');
  try{if(file.size>8*1024*1024)throw Error('El máximo para esta vista previa es 8 MB.');const buf=await file.arrayBuffer();
- if(!/\.xlsx?$/i.test(file.name))throw Error('Selecciona el Excel de pedidos SAP.');
+ if(!/\.(?:xlsx?|xml)$/i.test(file.name))throw Error('Selecciona la exportación SAP en formato XML, XLS o XLSX.');
  const sheets=workbook(buf);
  if(!sheets.some(sh=>SAP.find(sh.rows)>=0))throw Error('Este archivo no tiene la estructura de pedidos SAP.');
- showReview(SAP.parse(sheets));words($('message'),'');
+ if(startRev!==revision||mode!==$('load-mode').value||(mode==='control'&&date!==$('control-date').value))throw Error('La vista cambió. Selecciona otra vez el archivo.');
+ const parsed=SAP.parse(sheets,mode);
+ if(mode==='control'){
+   const reportedDates=[...new Set(sheets.map(sh=>SAP.exportDate(sh.rows)).filter(Boolean))];
+   if(!date&&reportedDates.length===1){date=reportedDates[0];$('control-date').value=date;}
+   showControlReview(C.preview(parsed,rows,date,lastControlDate,D.today(D.countries.JM.tz)));
+ }else showReview(parsed);
+ words($('message'),'');
  }catch(err){words($('message'),err?.message||'No se pudo leer el archivo.');}
  finally{$('file').disabled=false}
 };

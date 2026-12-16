@@ -3,3 +3,9 @@
 #edit-line{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}#edit-line form{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:end}#edit-line label{display:grid;gap:4px;font-size:.85rem;color:var(--muted)}#edit-line input{font:inherit;max-width:100%;min-height:44px;border:1px solid var(--line);border-radius:7px;padding:7px;background:#fff;color:var(--ink)}
 
 body.embedded{background:transparent}body.embedded .mast,body.embedded .hero{display:none}body.embedded .bound{width:100%;max-width:none}body.embedded .workspace{border:0;border-radius:0;box-shadow:none}body.embedded .content{padding:12px 13px 0}body.embedded .imports{margin-inline:10px}body.embedded footer{padding-inline:12px}
+
+.import-actions select,.import-actions input[type=date]{max-width:100%;min-height:44px;border:1px solid #8092a4;border-radius:8px;background:white;color:#152a40;padding:.4rem .55rem;font:inherit}
+.import-actions label:not([for]){display:grid;gap:.25rem}
+.import-actions label[hidden]{display:none}
+
+#review .scroll{max-height:24rem}#review th{position:sticky;top:0}

@@ -34,13 +34,14 @@ function section(id,frameId,url,readRpc,saveRpc){
     return data;
   }
   refresh();
-  return {refresh,read:(caller)=>request(caller,readRpc),save:(caller,args)=>request(caller,saveRpc,args)};
+  return {refresh,request,read:(caller)=>request(caller,readRpc),save:(caller,args)=>request(caller,saveRpc,args)};
 }
-const dispatch=section('dispatch','jmDispatchFrame','./jamaica-dispatch/?v=20261216-country-tabs','tms_jm_dispatch_read','tms_jm_dispatch_save');
+const dispatch=section('dispatch','jmDispatchFrame','./jamaica-dispatch/?v=20261216-control','tms_jm_dispatch_read','tms_jm_dispatch_save');
 const imports=section('imports','jmImportsFrame','./jamaica-imports/?v=20261216-country-tabs','tms_jm_imports_read','tms_jm_imports_save');
 window.TMSJamaicaDispatch=Object.freeze({
   refresh(){dispatch?.refresh();imports?.refresh()},
   read(caller){return dispatch.read(caller)},
+  control(caller,expected,date,rows){return dispatch.request(caller,'tms_jm_dispatch_control',{p_expected_revision:expected,p_control_date:date,p_rows:rows})},
   save(caller,expected,op,rows){return dispatch.save(caller,{p_expected_revision:expected,p_operation:op,p_rows:rows})}
 });
 window.TMSJamaicaImports=Object.freeze({

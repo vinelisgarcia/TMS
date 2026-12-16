@@ -1410,6 +1410,14 @@
     const sheetName = wb.SheetNames[0];
     const ws = wb.Sheets[sheetName];
     const fechaArchivo = extraerFechaDeNombreArchivo(sheetName) || extraerFechaDeNombreArchivo(fileName) || fechaToStr(new Date());
+    // SAP XML can identify Jamaica in the report selection rather than the order rows.
+    const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false, blankrows: true });
+    const orderHeader = matrix.findIndex(row => row.some(cell => normKey(cell) === 'pedidodecliente'));
+    if (orderHeader > 0 && matrix.slice(0, orderHeader).some(row =>
+        normKey(row[0]) === 'empresaorganizaciondeventas' &&
+        row.slice(1).some(value => /(^|[^A-Z0-9_])JM500(?![A-Z0-9_])/i.test(text(value))))) {
+      throw new Error('Esta exportación SAP incluye la empresa JM500. Cárgala en Calendario → Jamaica. No se modificó el calendario RD.');
+    }
     const rows = rowsFromWorksheet(ws);
 
     // RD's legacy upload replaces its whole plan. Do not let JM500 orders enter it.
