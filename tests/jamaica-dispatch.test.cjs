@@ -31,7 +31,8 @@ test('RD planner rejects JM500 before changing the calendar but accepts the lega
 });
 test('Country controller keeps the owner gate and calls the new Control RPC only from Jamaica',async ()=>{
  const mk=()=>({hidden:true,contentWindow:{},ev:{},attrs:{},getAttribute(k){return this.attrs[k]},removeAttribute(k){delete this.attrs[k]},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this.ev[k]=v}});
- const ids=Object.fromEntries(['dispatchCountryTabs','dispatchPanelDO','dispatchPanelJM','jmDispatchFrame','dispatchRDLocal'].map(k=>[k,mk()]));
+ const ids=Object.fromEntries(['dispatchCountryTabs','dispatchPanelDO','dispatchPanelJM','jmDispatchFrame','dispatchRDLocal','calendario'].map(k=>[k,mk()]));
+ ids.calendario.classList={contains:name=>name==='active'};
  const country=mk();country.dataset={market:'JM'};
  ids.dispatchCountryTabs.querySelectorAll=()=>[country];
  const w={},calls=[],p={rol:'Admin',activo:true,email:'another@example.invalid'};

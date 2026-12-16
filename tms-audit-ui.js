@@ -22,6 +22,7 @@
   }
   const jt=()=>window.TMSJamaicaTransit;
   let market='DO';
+  const countryCtx=()=>window.TMSCountryContext;
   const jmUi={tab:'active',query:''};
   const isJm=()=>market==='JM'&&jt()?.allowed();
   const transitRows=()=>market==='JM'?(jt()?.snapshot()?.rows||[]):(APP.transitMaterials||[]);
@@ -65,15 +66,28 @@
     const rows=transitRows().map(r=>({País:'Jamaica',Factura:r.factura,Referencia:r.codigoMaterial,Descripción:r.descripcion,Cantidad:r.cantidad,Cliente:r.cliente,ETA:r.eta,Estado:{active:'En tránsito',received:'Recibido',accounted:'Contabilizado'}[D.transitState(r)],Recepción:r.receivedAt||'','Recibido por':r.receivedBy||'','Contabilización SAP':r.accountedAt||'','Contabilizado por':r.accountedBy||'',Nota:r.invoiceNote||''}));
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Jamaica');XLSX.writeFile(wb,'Materiales_en_transito_Jamaica.xlsx');
   }
+  function transitActive(){
+    return !document.body?.classList?.contains('module-home')&&!!document.getElementById('materialesTransito')?.classList?.contains?.('active');
+  }
+  function loadJmIfVisible(){
+    if(!transitActive()||!isJm()||jt().snapshot()||jt().busy()||jt().error())return;
+    void loadJm();
+  }
+  window.addEventListener('tms-country-context-changed',()=>{
+    if(transitActive())transitView();
+    else if(!countryCtx()?.allowed())market='DO';
+  });
   function transitView() {
     const mount = document.getElementById('materialesTransitoMount');
     if (!mount) return;
+    if(countryCtx())market=countryCtx().get();
     if(market==='JM'&&!jt()?.allowed())market='DO';
     const jm=isJm(), state=jm?jt().snapshot():null;
     const switcher=jt()?.allowed()?'<div class="country-tabs" role="group" aria-label="País de materiales en tránsito"><button type="button" class="country-tab" data-audit="transit-market" data-value="JM" aria-pressed="'+jm+'"><span class="country-dot jm" aria-hidden="true"></span> Jamaica <small>JM</small></button><button type="button" class="country-tab" data-audit="transit-market" data-value="DO" aria-pressed="'+!jm+'"><span class="country-dot rd" aria-hidden="true"></span> República Dominicana <small>RD</small></button></div>':'';
     mount.toggleAttribute('data-jm-transit',jm);
     if(jm&&(jt().busy()||!state)){
       mount.innerHTML=switcher+'<p role="status">'+escape(jt().busy()?'Cargando materiales de Jamaica…':jt().error()||'No se han cargado los materiales.')+'</p><button type="button" class="btn btn-outline" data-audit="reload-jm-transit" '+(jt().busy()?'disabled':'')+'>Actualizar</button>';
+      loadJmIfVisible();
       return;
     }
     const query = String(jm?jmUi.query:APP.auditTransitSearch||'').toLowerCase();
@@ -335,8 +349,13 @@
     const action=button.dataset.audit;
     if(action==='transit-market'){
       if(!jt()?.allowed())return;
-      market=button.dataset.value==='JM'?'JM':'DO';
-      if(isJm()&&!jt().snapshot()&&!jt().busy())await loadJm();else transitView();
+      if(countryCtx()){
+        if(!countryCtx().set(button.dataset.value))return;
+        document.querySelector('.country-tab[data-audit="transit-market"][data-value="'+button.dataset.value+'"]')?.focus();
+      }else{
+        market=button.dataset.value==='JM'?'JM':'DO';
+        if(isJm()&&!jt().snapshot()&&!jt().busy())await loadJm();else transitView();
+      }
       return;
     }
     if(action==='reload-jm-transit'&&isJm())return loadJm();

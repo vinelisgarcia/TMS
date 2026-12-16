@@ -1020,7 +1020,7 @@ html { -webkit-text-size-adjust: 100%; }
 <div id="loginScreen">
   <div class="login-card">
     <div class="login-logo">
-      <span class="login-icon"><img src="./assets/hospitality-by-alvarez.svg" alt="Hospitality by Alvarez"></span>
+      <span class="login-icon"><img src="./assets/hospitality-by-alvarez-transparent.svg?v=phase1-preview" alt="Hospitality by Alvarez"></span>
       <p>Uso exclusivo de Hospitality by Alvarez</p>
     </div>
     <div class="login-field">
@@ -1040,7 +1040,7 @@ html { -webkit-text-size-adjust: 100%; }
 
 <!-- HEADER -->
 <div id="appHeader" style="display:none;">
-  <span class="logo"><img src="./assets/hospitality-by-alvarez.svg" alt="Hospitality by Alvarez"></span>
+  <span class="logo"><img src="./assets/hospitality-by-alvarez-transparent.svg?v=phase1-preview" alt="Hospitality by Alvarez"></span>
   <button id="saveStateBtn" onclick="guardarCambiosVistaActual()">Guardar cambios</button>
   <button id="undoStateBtn" onclick="revertirUltimoCambio()" disabled>Revertir último cambio</button>
   <span id="sapHeaderInfo" style="display:none;"></span>
@@ -4673,18 +4673,17 @@ window.addEventListener('DOMContentLoaded', async () => {
   } finally { finishSessionBootstrap(initialSessionBootstrap); }
 });
 </script>
-<script defer src="./DATA.js"></script>
 <script defer src="./tms-domain.js?v=20261201-entrega-parcial"></script>
 <script defer src="./tms-snapshot-cache.js?v=20261124-module-fast"></script>
 <script defer src="./vendor/fflate-0.8.2.min.js"></script>
 <script defer src="./tms-sync.js?v=20261130-recovery"></script>
 <script defer src="./warehouse-report-domain.js?v=20261103-executive"></script>
 <script defer src="./calendar-week-image.js?v=20261215-week-png"></script>
-<script defer src="./tms-v2.js?v=20261216-jm-transit"></script>
-<script defer src="./tms-country-tabs.js?v=20261216-control"></script>
+<script defer src="./tms-v2.js?v=phase1-preview"></script>
+<script defer src="./tms-country-tabs.js?v=phase1-country"></script>
 <style>#nav-importaciones[hidden]{display:none!important}</style>
 <script defer src="./tms-jm-transit.js?v=20261216-jm-transit"></script>
-<script defer src="./tms-audit-ui.js?v=20261216-jm-transit"></script>
+<script defer src="./tms-audit-ui.js?v=phase1-country"></script>
 <script defer src="./inventory-domain.js?v=20261215-stock-value"></script>
 <script defer src="./inventory-counts-domain.js?v=20261124-showroom-import"></script>
 <script defer src="./inventory-trace-domain.js?v=20261103-trace"></script>
@@ -4719,9 +4718,10 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./fiscal-xml-domain.js?v=20261127-dgii"></script>
 <script defer src="./fiscal-xml.js?v=20261127-dgii"></script>
 <link rel="stylesheet" href="./tms-modules.css?v=20261127-fiscal">
-<script defer src="./tms-modules.js?v=20261216-country-tabs"></script>
+<script defer src="./tms-modules.js?v=phase1-preview"></script>
 <script defer src="./sap-saved-files.js?v=20261116-sap-saved-files"></script>
 <link rel="stylesheet" href="./tms-settings.css?v=20261118-client-report">
+<link rel="stylesheet" href="./tms-shell-phase1.css?v=phase1-preview">
 <script defer src="./tms-settings.js?v=20261118-settings-routes"></script>
 <script defer src="./client-reports.js?v=20261124-reportes"></script>
 </body>

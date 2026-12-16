@@ -1,0 +1,33 @@
+/* Phase 1, shell only. Existing module layouts remain unchanged. */
+body {--shell-paper:#fff;--shell-canvas:#f5f7f6;--shell-ink:#172b25;--shell-muted:#4b6058;--shell-edge:#d8e2dd;--shell-accent:#16624c;--shell-tint:#e7f2ed;--shell-focus:#1e775d;--shell-logo-filter:none}
+body.theme-dark {--shell-paper:#182520;--shell-canvas:#111c19;--shell-ink:#eff8f4;--shell-muted:#b4c8be;--shell-edge:#384d44;--shell-accent:#9ee3cb;--shell-tint:#233d33;--shell-focus:#9ee3cb;--shell-logo-filter:invert(1)}
+body #loginScreen,body #sessionBootstrap,body #moduleHome{background:var(--shell-canvas)!important;color:var(--shell-ink)}
+body #appHeader,body #sidebar,body #mobileModuleNav,body #mobileQuickNav,body #loginScreen .login-card{background:var(--shell-paper)!important;color:var(--shell-ink)!important;border-color:var(--shell-edge);backdrop-filter:none;-webkit-backdrop-filter:none}
+#loginScreen .login-card{box-shadow:0 16px 46px -32px #26382e66}
+body #loginScreen .login-icon img,body #appHeader .logo img,body.theme-brand #appHeader .logo img{filter:var(--shell-logo-filter)!important;background:transparent!important;padding:0;object-fit:contain}
+#loginScreen .audit-login-title :is(span,p),#appHeader :is(#auditWorkspaceLabel span,#userBadge),#sidebar::before,#moduleHome :is(.module-home-heading p,.module-card-body small),#sessionBootstrap .session-bootstrap-content>span:last-child{color:var(--shell-muted)}
+#loginScreen .login-btn{background:#16624c;color:#fff}
+#loginScreen .login-btn:hover{background:#104d3c}
+body.theme-dark #loginScreen .login-error{color:#ffb4b4}
+#sidebar .nav-btn,#sidebar #moduleBack,#mobileHomeLink{color:var(--shell-muted)!important}
+#sidebar #moduleBack{border-color:var(--shell-edge)}
+#sidebar #moduleBack span{color:var(--shell-ink)}
+#sidebar .nav-btn:hover,#sidebar .nav-btn.active,#mobileHomeLink,#mobileQuickNav [aria-current="page"]{background:var(--shell-tint)!important;color:var(--shell-accent)!important}
+#sidebar .nav-btn.active{border-color:var(--shell-edge);box-shadow:none;font-weight:650}
+#moduleHome .module-home-heading>span{color:var(--shell-accent)}
+#moduleHome .module-card-group{min-width:0;width:100%}
+#moduleHome .module-card{width:100%;background:var(--shell-paper);color:var(--shell-ink);border-color:var(--shell-edge);box-shadow:none;transition:background-color .15s,border-color .15s}
+#moduleHome .module-card:is(:hover,:focus-visible){transform:none;box-shadow:none;border-color:var(--shell-accent)}
+#moduleHome :is(.module-icon,.module-arrow,.module-card-footer){color:var(--shell-accent)}
+#moduleHome .module-icon{background:var(--shell-tint)}
+#moduleHome .module-card-new-tab{display:flex;align-items:center;min-height:44px;font-size:.88rem;letter-spacing:0;color:var(--shell-accent);padding-inline:8px;text-decoration:underline;text-underline-offset:3px}
+#sessionBootstrap .session-bootstrap-mark{border-color:var(--shell-edge);border-top-color:var(--shell-accent)}
+:is(#appHeader,#sidebar,#mobileModuleNav,#mobileQuickNav,#moduleHome,#loginScreen) :is(a,button,input,select,summary):focus-visible{outline:2px solid var(--shell-focus);outline-offset:3px}
+@media(max-width:600px){#moduleHome .module-card-body strong{font-size:14px}}
+@media(prefers-reduced-motion:reduce){#moduleHome .module-card{transition:none}}
+#moduleHome .module-country{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:15px;color:var(--shell-ink)}
+#moduleHome .module-country label{font-weight:700}
+#moduleHome .module-country select{min-height:44px;width:min(100%,18rem);padding:6px 12px;color:var(--shell-ink);background:var(--shell-paper);border:1px solid var(--shell-edge);border-radius:8px;font:inherit}
+#moduleHome .module-independent{margin-top:22px}
+#moduleHome .module-independent h2{font-size:1rem;color:var(--shell-muted);margin-bottom:10px;font-weight:650}
+@media(max-width:600px){#moduleHome .module-country{align-items:stretch;flex-direction:column;max-width:100%}#moduleHome .module-country select{width:100%}}

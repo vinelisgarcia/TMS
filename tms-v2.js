@@ -93,7 +93,7 @@
   }
 
   function getBrandLogoSrc() {
-    return './assets/hospitality-by-alvarez.svg';
+    return './assets/hospitality-by-alvarez-transparent.svg?v=phase1-preview';
   }
 
   function permissionsPayloadForProfile(profile) {
@@ -9276,7 +9276,7 @@
     }
   });
 
-  window.TMSAuditCore = { pushUndoState, hasPermission, isAdminUser, rebuildDerivedState, parseWorkbookRows: rowsFromWorksheet, parseTransitMaterialsFile, transitMaterialIdentity, getClienteConfigV2, ensureRouteConfig, saveLocalSnapshot };
+  window.TMSAuditCore = { pushUndoState, hasUnsubmittedDraft, hasPermission, isAdminUser, rebuildDerivedState, parseWorkbookRows: rowsFromWorksheet, parseTransitMaterialsFile, transitMaterialIdentity, getClienteConfigV2, ensureRouteConfig, saveLocalSnapshot };
 
   window.iniciarConDemo = function iniciarConDemoDisabled() {
     alert('Los datos demo fueron deshabilitados. Importa una planificación real para comenzar.');
