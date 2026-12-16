@@ -1,7 +1,9 @@
 # Prototipo de despachos · Jamaica y RD
 
-Vista de revisión con datos ficticios, separada del TMS operativo. Sirve el repositorio desde su raíz y abre `/prototypes/jamaica/`. No requiere Supabase ni guarda los archivos que se carguen; recargar borra la sesión. No actualiza rutas ni inventarios reales.
+Sirve el repositorio desde la raíz y abre `/prototypes/jamaica/`. Vista aislada con datos ficticios: no usa Supabase, no guarda archivos y no actualiza rutas ni inventarios reales.
 
-Excel: usa la columna `País de despacho` (JM o RD), o pestañas Jamaica / RD. PDF: usa una tabla de texto con encabezados repetidos por página; hay un PDF de ejemplo. Facturas, packing lists, recepciones y documentos de aduanas no se tratan como órdenes de entrega al cliente.
+Usa el Excel de pedidos SAP del TMS. **JM500** es Jamaica; solo tras confirmación se tratan los otros almacenes de la carga como RD. No se asigna país a filas sin almacén ni se acepta JM500_WH como si fuera JM500. Sin fecha de entrega se muestra Por programar; la columna Fecha genérica no se usa como fecha de entrega. Las filas se revisan antes de aplicarlas y la identidad incluye país y cliente.
 
-Los lectores incluidos son los mismos archivos que las versiones fijadas en el TMS. Esta rama no conecta módulos ni modifica el calendario existente. La integración necesita validar una muestra de despachos a clientes finales, el alcance de país y los permisos, y probar que no modifica las operaciones existentes.
+El PDF de ejemplo conserva el formato de tabla explícita. Facturas, packing lists, recepciones y documentos de aduanas no se tratan como pedidos de despacho.
+
+Antes de producción: validar un archivo real, mapear almacenes RD, aislar planificación, control e historiales por país y verificar que una carga de Jamaica no reemplaza el estado de RD. Importaciones es independiente.

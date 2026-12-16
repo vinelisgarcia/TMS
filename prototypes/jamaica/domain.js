@@ -20,7 +20,7 @@ function monday(d){return shift(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7))
 function today(tz,now=new Date()){const p=Object.fromEntries(new Intl.DateTimeFormat('en',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day}
 const field=(s,n)=>String(s??'').trim().slice(0,n);
 const amount=v=>typeof v==='number'?v:/^\d+(?:[.,]\d+)?$/.test(String(v??'').trim())?Number(String(v).replace(',','.')):NaN;
-const key=r=>JSON.stringify([r.country,r.order.toUpperCase(),r.line.toUpperCase(),r.material.toUpperCase()]);
+const key=r=>JSON.stringify([r.country,(r.customerId||'').toUpperCase(),r.order.toUpperCase(),r.line.toUpperCase(),r.material.toUpperCase()]);
 function parse(sheets){
  const stage=[],errors=[],seen=new Set();let recognized=0,lines=0;
  for(const sh of sheets){
