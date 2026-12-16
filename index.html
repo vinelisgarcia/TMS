@@ -1468,6 +1468,12 @@ html { -webkit-text-size-adjust: 100%; }
     <!-- ========== VISTA 3: CALENDARIO ========== -->
     <div id="calendario" class="view">
       <div class="view-title">Calendario de entregas</div>
+      <style>#jmDispatchOpen[hidden]{display:none!important}</style>
+      <button class="btn btn-outline" style="margin-bottom:12px" id="jmDispatchOpen" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="jmDispatchBox" hidden>Despachos Jamaica</button>
+      <dialog id="jmDispatchBox" aria-label="Despachos Jamaica" style="color:#162944;background:#fff;width:min(1320px,calc(100% - 20px));max-width:none;border:1px solid #d9e3ed;border-radius:12px;padding:10px">
+        <button class="btn btn-outline" type="button" id="jmDispatchBack">Volver a Despachos RD</button>
+        <iframe id="jmDispatchFrame" title="Despachos Jamaica" style="display:block;width:100%;height:76vh;min-height:280px;border:1px solid #d9e3ed;border-radius:10px;margin-top:10px"></iframe>
+      </dialog>
 
       <div class="card" style="padding:14px 16px;">
         <div class="view-toolbar">
@@ -4664,7 +4670,8 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./tms-sync.js?v=20261130-recovery"></script>
 <script defer src="./warehouse-report-domain.js?v=20261103-executive"></script>
 <script defer src="./calendar-week-image.js?v=20261215-week-png"></script>
-<script defer src="./tms-v2.js?v=20261215-week-png"></script>
+<script defer src="./tms-v2.js?v=20261216-jm500"></script>
+<script defer src="./jamaica-dispatch/bridge.js?v=20261216-jm500"></script>
 <script defer src="./tms-audit-ui.js?v=20261124-reportes"></script>
 <script defer src="./inventory-domain.js?v=20261215-stock-value"></script>
 <script defer src="./inventory-counts-domain.js?v=20261124-showroom-import"></script>

@@ -1133,6 +1133,7 @@
       const mobileOption = document.querySelector(`#mobileModuleSelect option[value=\"${viewId}\"]`);
       if (mobileOption) mobileOption.hidden = !allowed;
     });
+    window.TMSJamaicaDispatch?.refresh();
     window.TMSActivity?.refreshUI();
     window.TMSEUR1?.refreshAccess();
     syncMobileModuleSelect();
@@ -1410,6 +1411,16 @@
     const ws = wb.Sheets[sheetName];
     const fechaArchivo = extraerFechaDeNombreArchivo(sheetName) || extraerFechaDeNombreArchivo(fileName) || fechaToStr(new Date());
     const rows = rowsFromWorksheet(ws);
+
+    // RD's legacy upload replaces its whole plan. Do not let JM500 orders enter it.
+    const dispatchWarehouseHeaders = new Set([
+      'id de almacen de expedicion','almacen de expedicion','codigo de almacen','id de almacen',
+      'almacen','ship from warehouse','warehouse code','warehouse'
+    ].map(normKey));
+    if (rows.some(row => Object.entries(row).some(([header,value]) =>
+        dispatchWarehouseHeaders.has(normKey(header)) && text(value).toUpperCase() === 'JM500'))) {
+      throw new Error('Este archivo contiene pedidos JM500. Abre Calendario → Despachos Jamaica para cargarlos; no se modificó el calendario RD.');
+    }
 
     const items = [];
     rows.forEach((row, index) => {
