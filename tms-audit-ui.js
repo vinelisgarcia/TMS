@@ -20,13 +20,67 @@
   function refresh() {
     window.renderMaterialesTransito(); window.renderCalendario(); window.renderComercial(); window.actualizarDashboard();
   }
+  const jt=()=>window.TMSJamaicaTransit;
+  let market='DO';
+  const jmUi={tab:'active',query:''};
+  const isJm=()=>market==='JM'&&jt()?.allowed();
+  const transitRows=()=>market==='JM'?(jt()?.snapshot()?.rows||[]):(APP.transitMaterials||[]);
+  const matchesInvoice=(row,invoice)=>D.invoiceKey(row)===D.invoiceKey({factura:invoice});
+  const revision=()=>isJm()?jt().snapshot()?.revision:null;
+  const editTransit=()=>can('materialesTransito')&&(market!=='JM'||(isJm()&&!jt().busy()&&!!jt().snapshot()));
+  async function updateTransit(next,label,expected,origin){
+    if(origin!==market||(!isJm()&&origin==='JM'))throw Error('Cambió el país de la vista. Abre la factura de nuevo.');
+    if(isJm()){await jt().write(next,expected);transitView();toast(label);}
+    else{core().pushUndoState(label);APP.transitMaterials=next;refresh();save(label);}
+  }
+  async function loadJm(){
+    const pending=jt().load();transitView();
+    try{await pending;}catch(error){toast(error.message);}finally{transitView();}
+  }
+  async function importJm(){
+    if(!isJm()||!can('materialesTransito','importar')||!jt().snapshot()||jt().busy())return;
+    const expected=revision(),file=document.getElementById('transitFile').files?.[0];
+    if(!file)return toast('Selecciona una factura o planilla para Jamaica.');
+    const defaults=Object.fromEntries(Object.entries({factura:'transitFactura',eta:'transitEta',cliente:'transitCliente'}).map(([key,id])=>[key,document.getElementById(id).value.trim()]));
+    const status=document.getElementById('transitStatus');
+    try{
+      const rows=await core().parseTransitMaterialsFile(file,defaults);
+      if(!rows.length||rows.some(row=>!row.factura))throw Error('Cada línea de Jamaica necesita factura, referencia y cantidad.');
+      if(!isJm()||expected!==revision())throw Error('Cambió el país o la información de Jamaica. Selecciona el archivo nuevamente.');
+      const identity=core().transitMaterialIdentity, merged=new Map(transitRows().map(r=>[identity(r),r])),seen=new Set();
+      for(const row of rows){
+        const key=identity(row),prior=merged.get(key);
+        if(seen.has(key))throw Error('Hay líneas repetidas en la factura. Revisa las cantidades antes de cargar.');
+        if(!prior&&transitRows().some(r=>matchesInvoice(r,row.factura)&&!D.activeTransit(r)))throw Error('La factura '+row.factura+' ya fue recibida. Revisa su ficha antes de añadir líneas.');
+        if(prior&&!D.activeTransit(prior))throw Error('La factura '+row.factura+' ya fue recibida. No se cambió su cantidad.');
+        seen.add(key);
+        merged.set(key,{...prior,...row,pais:'JM',id:prior?.id||row.id,createdAt:prior?.createdAt||row.createdAt});
+      }
+      if(!confirm('¿Importar '+rows.length+' líneas en Jamaica? No se cambiarán las facturas de RD.'))return;
+      await updateTransit([...merged.values()],rows.length+' líneas guardadas en Jamaica.',expected,'JM');
+    }catch(error){if(status)status.textContent=error.message;toast(error.message);}
+  }
+  function exportJm(){
+    if(!isJm()||!jt().snapshot())return;
+    const rows=transitRows().map(r=>({País:'Jamaica',Factura:r.factura,Referencia:r.codigoMaterial,Descripción:r.descripcion,Cantidad:r.cantidad,Cliente:r.cliente,ETA:r.eta,Estado:{active:'En tránsito',received:'Recibido',accounted:'Contabilizado'}[D.transitState(r)],Recepción:r.receivedAt||'','Recibido por':r.receivedBy||'','Contabilización SAP':r.accountedAt||'','Contabilizado por':r.accountedBy||'',Nota:r.invoiceNote||''}));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Jamaica');XLSX.writeFile(wb,'Materiales_en_transito_Jamaica.xlsx');
+  }
   function transitView() {
     const mount = document.getElementById('materialesTransitoMount');
     if (!mount) return;
-    const query = String(APP.auditTransitSearch || '').toLowerCase();
-    const tab = ['active','received','accounted'].includes(APP.auditTransitTab) ? APP.auditTransitTab : 'active';
+    if(market==='JM'&&!jt()?.allowed())market='DO';
+    const jm=isJm(), state=jm?jt().snapshot():null;
+    const switcher=jt()?.allowed()?'<div class="country-tabs" role="group" aria-label="País de materiales en tránsito"><button type="button" class="country-tab" data-audit="transit-market" data-value="JM" aria-pressed="'+jm+'"><span class="country-dot jm" aria-hidden="true"></span> Jamaica <small>JM</small></button><button type="button" class="country-tab" data-audit="transit-market" data-value="DO" aria-pressed="'+!jm+'"><span class="country-dot rd" aria-hidden="true"></span> República Dominicana <small>RD</small></button></div>':'';
+    mount.toggleAttribute('data-jm-transit',jm);
+    if(jm&&(jt().busy()||!state)){
+      mount.innerHTML=switcher+'<p role="status">'+escape(jt().busy()?'Cargando materiales de Jamaica…':jt().error()||'No se han cargado los materiales.')+'</p><button type="button" class="btn btn-outline" data-audit="reload-jm-transit" '+(jt().busy()?'disabled':'')+'>Actualizar</button>';
+      return;
+    }
+    const query = String(jm?jmUi.query:APP.auditTransitSearch||'').toLowerCase();
+    const selectedTab=jm?jmUi.tab:APP.auditTransitTab;
+    const tab = ['active','received','accounted'].includes(selectedTab) ? selectedTab : 'active';
     const received = tab === 'received', accounted = tab === 'accounted';
-    const all = APP.transitMaterials || [];
+    const all = transitRows();
     const filtered = all.filter(row => D.transitState(row) === tab && (!query || [row.factura, row.codigoMaterial, row.descripcion, row.cliente].some(value => String(value || '').toLowerCase().includes(query))));
     const invoices = new Map();
     filtered.forEach(row => {
@@ -34,13 +88,13 @@
       if (!invoices.has(id)) invoices.set(id, { invoice: row.factura || '', rows: [] });
       invoices.get(id).rows.push(row);
     });
-    mount.innerHTML = `<div class="audit-module-head"><div><p class="audit-eyebrow">Disponibilidad futura</p><h2>Materiales en tránsito</h2><p>Facturas, referencias y llegada estimada en un solo lugar.</p></div><button class="btn btn-outline" onclick="exportarMaterialesTransitoExcel()">Exportar Excel</button></div>
+    mount.innerHTML = switcher+`<div class="audit-module-head"><div><p class="audit-eyebrow">Disponibilidad futura</p><h2>Materiales en tránsito</h2><p>Facturas, referencias y llegada estimada en un solo lugar.</p></div><div class="audit-actions">${jm?'<button type="button" class="btn btn-outline" data-audit="reload-jm-transit">Actualizar Jamaica</button>':''}<button class="btn btn-outline" ${jm?'data-audit="export-jm-transit"':'onclick="exportarMaterialesTransitoExcel()"'}>Exportar Excel</button></div></div>
       ${can('materialesTransito') || can('materialesTransito','importar') ? `<section class="card"><div class="card-title">Importar factura o planilla</div><div class="audit-form-grid">
       <label>Factura<input id="transitFactura" placeholder="Si el archivo no la incluye" class="form-control"></label>
       <label>Llegada estimada<input id="transitEta" type="date" class="form-control"></label>
       <label>Cliente asignado, si aplica<input id="transitCliente" placeholder="Código o nombre exacto" class="form-control"></label>
       <label>Factura o planilla de entrada<input id="transitFile" type="file" accept=".xlsx,.xls,.xml,.csv,.txt,.pdf" class="form-control"></label></div>
-      <p class="audit-caption">La planilla lee sus facturas del Excel. Indica aquí la ETA si el archivo no la incluye.</p><div class="audit-actions"><button class="btn btn-primary" onclick="importarMaterialesTransito()">Importar materiales</button><span id="transitStatus" role="status"></span></div></section>` : ''}
+      <p class="audit-caption">La planilla lee sus facturas del Excel. Indica aquí la ETA si el archivo no la incluye.</p><div class="audit-actions"><button class="btn btn-primary" ${jm?'data-audit="import-jm-transit"':'onclick="importarMaterialesTransito()"'}>Importar materiales</button><span id="transitStatus" role="status"></span></div></section>` : ''}
       <div class="audit-stat-grid"><article><span>Facturas en tránsito</span><strong>${new Set(all.filter(D.activeTransit).map(D.invoiceKey).filter(Boolean)).size}</strong></article><article><span>Referencias en tránsito</span><strong>${new Set(all.filter(D.activeTransit).map(row=>D.key(row.codigoMaterial))).size}</strong></article><article><span>Recibidas · pendientes de contabilizar</span><strong>${new Set(all.filter(row=>D.transitState(row)==='received').map(D.invoiceKey).filter(Boolean)).size}</strong></article><article><span>Facturas contabilizadas</span><strong>${new Set(all.filter(row=>D.transitState(row)==='accounted').map(D.invoiceKey).filter(Boolean)).size}</strong></article></div>
       <div class="audit-toolbar"><div class="audit-tabs"><button data-audit="transit-tab" data-value="active" aria-pressed="${tab==='active'}">En tránsito</button><button data-audit="transit-tab" data-value="received" aria-pressed="${received}">Recibido</button><button data-audit="transit-tab" data-value="accounted" aria-pressed="${accounted}">Contabilizado</button></div><label class="audit-search">Buscar<input id="auditTransitSearch" type="search" value="${escape(query)}" placeholder="Factura, referencia o cliente"></label></div>
       <div class="audit-invoices">${[...invoices.entries()].map(([id, group]) => {
@@ -56,61 +110,63 @@
   window.renderMaterialesTransito = transitView;
 
   function openInvoiceEtaEditor(invoice, restoredValue) {
-    if(!can('materialesTransito'))return toast('Tu perfil no puede editar la ETA.');
-    const rows=()=>APP.transitMaterials.filter(row=>D.invoiceKey(row)===D.invoiceKey({factura:invoice}));
+    if(!editTransit())return toast('Tu perfil no puede editar la ETA.');
+    const origin=market,expected=revision(),dialogId=isJm()?'jmTransitEtaDialog':'transitEtaDialog';
+    const rows=()=>transitRows().filter(row=>matchesInvoice(row,invoice));
     const materials=rows();
     if(!materials.length || !materials.some(D.activeTransit))return toast('Selecciona una factura en tránsito.');
-    document.getElementById('transitEtaDialog')?.remove();
-    const modal=document.createElement('dialog');modal.id='transitEtaDialog';modal.className='calendar-dispatch-dialog audit-eta-dialog';modal.dataset.invoice=invoice;modal.setAttribute('aria-labelledby','transitEtaTitle');
+    document.getElementById(dialogId)?.remove();
+    const modal=document.createElement('dialog');modal.id=dialogId;modal.className='calendar-dispatch-dialog audit-eta-dialog';modal.dataset.invoice=invoice;modal.setAttribute('aria-labelledby','transitEtaTitle');
     const original=JSON.stringify(materials.map(row=>[row.id,row.eta||''])),dates=[...new Set(materials.map(row=>row.eta||''))];
     modal.innerHTML=`<form id="transitEtaForm"><h2 id="transitEtaTitle">Editar ETA</h2><p>Factura <strong>${escape(invoice)}</strong> · ${materials.length} líneas</p><label for="transitInvoiceEta">Nueva llegada estimada<input id="transitInvoiceEta" class="form-control" type="date" required></label><p>La fecha se aplicará a todos los materiales de esta factura.</p><p id="transitEtaError" role="alert" hidden></p><div class="modal-actions"><button type="button" class="btn btn-outline" data-eta-cancel>Cancelar</button><button type="submit" class="btn btn-primary">Guardar ETA</button></div></form>`;
     document.body.appendChild(modal);const input=modal.querySelector('#transitInvoiceEta');input.value=restoredValue??(dates.length===1?dates[0]:'');
     modal.addEventListener('close',()=>modal.remove());
-    modal.querySelector('[data-eta-cancel]').onclick=()=>{modal.close();modal.remove();window.scheduleAutoSave();};
-    modal.querySelector('form').onsubmit=event=>{
+    modal.querySelector('[data-eta-cancel]').onclick=()=>{modal.close();modal.remove();if(origin==='DO')window.scheduleAutoSave();};
+    modal.querySelector('form').onsubmit=async event=>{
       event.preventDefault();
       try{
         if(!can('materialesTransito'))throw new Error('Tu perfil no puede editar la ETA.');
         if(JSON.stringify(rows().map(row=>[row.id,row.eta||'']))!==original)throw new Error('La factura cambió en otra sesión. Cierra y vuelve a abrir el editor para revisar la ETA actual.');
-        const next=D.updateInvoiceEta(APP.transitMaterials,invoice,input.value,(APP.currentUserProfile||{}).email||'Administrador',new Date().toISOString());
-        if(next.some((row,index)=>row!==APP.transitMaterials[index])){core().pushUndoState('editar ETA de factura');APP.transitMaterials=next;}
-        modal.close();modal.remove();refresh();save('ETA actualizada para todos los materiales de la factura.');
+        const all=transitRows(),next=D.updateInvoiceEta(all,invoice,input.value,(APP.currentUserProfile||{}).email||'Administrador',new Date().toISOString());
+        if(next.some((row,index)=>row!==all[index]))await updateTransit(next,'ETA actualizada para todos los materiales de la factura.',expected,origin);
+        modal.close();modal.remove();
       }catch(error){const message=modal.querySelector('#transitEtaError');message.textContent=error.message;message.hidden=false;}
     };
     modal.showModal();input.focus();
   }
-  window.TMSTransitEtaEditor={open:openInvoiceEtaEditor};
+  window.TMSTransitEtaEditor={open:(...args)=>{if(!isJm())openInvoiceEtaEditor(...args);}};
 
   function openInvoiceNoteEditor(invoice, restoredValue) {
-    if (!can('materialesTransito')) return toast('Tu perfil no puede editar notas.');
-    const rows = () => APP.transitMaterials.filter(row => D.invoiceKey(row) === D.invoiceKey({factura:invoice}));
+    if (!editTransit()) return toast('Tu perfil no puede editar notas.');
+    const origin=market,expected=revision(),dialogId=isJm()?'jmTransitNoteDialog':'transitNoteDialog';
+    const rows=()=>transitRows().filter(row=>matchesInvoice(row,invoice));
     const materials = rows();
     if (!materials.some(row => D.transitState(row) === 'received')) return toast('Selecciona una factura recibida pendiente de contabilizar.');
     const original = JSON.stringify(materials.map(row => [row.id, row.invoiceNote || '', D.transitState(row)]));
-    document.getElementById('transitNoteDialog')?.remove();
-    const modal = document.createElement('dialog'); modal.id='transitNoteDialog'; modal.className='calendar-dispatch-dialog audit-eta-dialog'; modal.dataset.invoice=invoice;
+    document.getElementById(dialogId)?.remove();
+    const modal = document.createElement('dialog'); modal.id=dialogId; modal.className='calendar-dispatch-dialog audit-eta-dialog'; modal.dataset.invoice=invoice;
     modal.innerHTML = `<form><h2>Nota de la factura</h2><p>Factura <strong>${escape(invoice)}</strong> · pendiente de contabilizar</p><label for="transitInvoiceNote">Observación<textarea id="transitInvoiceNote" class="form-control" rows="4" maxlength="2000" placeholder="Escribe aquí la nota de seguimiento"></textarea></label><p>La nota quedará visible en la ficha. Déjala vacía para eliminarla.</p><p role="alert" hidden></p><div class="modal-actions"><button type="button" class="btn btn-outline" data-note-cancel>Cancelar</button><button type="submit" class="btn btn-primary">Guardar nota</button></div></form>`;
     document.body.appendChild(modal); const input = modal.querySelector('textarea'); input.value = restoredValue ?? (materials.find(row=>row.invoiceNote)?.invoiceNote || '');
     modal.addEventListener('close',()=>modal.remove());
     modal.querySelector('[data-note-cancel]').onclick=()=>modal.close();
-    modal.querySelector('form').onsubmit=event=>{
+    modal.querySelector('form').onsubmit=async event=>{
       event.preventDefault();
       try {
         if (!can('materialesTransito')) throw new Error('Tu perfil no puede editar notas.');
         if (JSON.stringify(rows().map(row => [row.id, row.invoiceNote || '', D.transitState(row)])) !== original) throw new Error('La factura cambió en otra sesión. Cierra y vuelve a abrir la ficha.');
         const note=input.value.trim(), at=new Date().toISOString(), by=(APP.currentUserProfile||{}).email||'Usuario';
         if (materials.some(row => (row.invoiceNote || '') !== note)) {
-          core().pushUndoState('editar nota de factura');
-          APP.transitMaterials=APP.transitMaterials.map(row=>D.invoiceKey(row)===D.invoiceKey({factura:invoice}) ? {...row,invoiceNote:note,invoiceNoteAt:note?at:'',invoiceNoteBy:note?by:''} : row);
+          const next=transitRows().map(row=>matchesInvoice(row,invoice)?{...row,invoiceNote:note,invoiceNoteAt:note?at:'',invoiceNoteBy:note?by:''}:row);
+          await updateTransit(next,'Nota de factura actualizada.',expected,origin);
         }
-        modal.close(); transitView(); save('Nota de factura actualizada.');
+        modal.close(); transitView();
       } catch(error) {const message=modal.querySelector('[role="alert"]');message.textContent=error.message;message.hidden=false;}
     };
     modal.showModal(); input.focus();
   }
 
 
-  window.TMSTransitNoteEditor={open:openInvoiceNoteEditor};
+  window.TMSTransitNoteEditor={open:(...args)=>{if(!isJm())openInvoiceNoteEditor(...args);}};
 
   function billForTrip(trip) {
     const rows = (settings().actualInvoices || []).filter(row=>row.tripKey===trip.id && (trip.orderRefs || []).includes(D.key(row.customer)+'|'+D.key(row.order)));
@@ -256,17 +312,17 @@
     save(`Facturación cargada: ${rows.length} líneas.`);ensureDashboard();ensureConfig();
   }
   function retireModules(){
-    ['rutas','importaciones','almacen'].forEach(id=>{
+    ['rutas','almacen'].forEach(id=>{
       const nav=document.getElementById('nav-'+id);if(nav)nav.remove();
       const option=document.querySelector(`#mobileModuleSelect option[value="${id}"]`);if(option)option.remove();
     });
-    const imports=document.getElementById('importaciones');if(imports)imports.hidden=true;
+    jt()?.refreshAccess();
     const routes=document.getElementById('rutas');if(routes)routes.hidden=true;
     const warehouse=document.getElementById('almacen');if(warehouse)warehouse.hidden=true;
   }
   const oldView=window.cambiarVista;
   window.cambiarVista=function(id,button){
-    if(id==='importaciones')id='materialesTransito';
+    if(id==='importaciones'&&!jt()?.allowed())id='materialesTransito';
     if(id==='rutas')id='configClientes';
     if(id==='almacen')id='solicitudesAlmacen';
     oldView(id,document.getElementById('nav-'+id) || button);
@@ -274,30 +330,37 @@
     if(innerWidth<=900)window.scrollTo(0,0);
     if(id==='dashboard')ensureDashboard();if(id==='configClientes')ensureConfig();
   };
-  document.addEventListener('click',event=>{
+  document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-audit]');if(!button)return;
     const action=button.dataset.audit;
+    if(action==='transit-market'){
+      if(!jt()?.allowed())return;
+      market=button.dataset.value==='JM'?'JM':'DO';
+      if(isJm()&&!jt().snapshot()&&!jt().busy())await loadJm();else transitView();
+      return;
+    }
+    if(action==='reload-jm-transit'&&isJm())return loadJm();
+    if(action==='export-jm-transit')return exportJm();
+    if(action==='import-jm-transit')return importJm();
     if(action==='edit-invoice-eta')openInvoiceEtaEditor(button.dataset.invoice);
     if(action==='edit-invoice-note')openInvoiceNoteEditor(button.dataset.invoice);
-    if(action==='transit-tab'){APP.auditTransitTab=['received','accounted'].includes(button.dataset.value)?button.dataset.value:'active';transitView();}
+    if(action==='transit-tab'){const tab=['received','accounted'].includes(button.dataset.value)?button.dataset.value:'active';if(isJm())jmUi.tab=tab;else APP.auditTransitTab=tab;transitView();}
     if(action==='receive-invoice'){
-      if(!can('materialesTransito'))return toast('Tu perfil no puede confirmar recepciones.');
+      if(!editTransit())return toast('Tu perfil no puede confirmar recepciones.');
       const received=button.dataset.value==='receive';
       if(!confirm(`${received?'Confirmar recepción de todas las líneas de':'Volver a tránsito todas las líneas de'} la factura ${button.dataset.invoice}?`))return;
       try{
-        const next=D.receiveInvoice(APP.transitMaterials,button.dataset.invoice,received,(APP.currentUserProfile || {}).email || 'Administrador',new Date().toISOString());
-        core().pushUndoState('actualizar recepción de factura');APP.transitMaterials=next;
-        refresh();save(received?'Factura recibida. Sus avisos activos se retiraron.':'Factura devuelta a tránsito.');
+        const next=D.receiveInvoice(transitRows(),button.dataset.invoice,received,(APP.currentUserProfile || {}).email || 'Administrador',new Date().toISOString());
+        await updateTransit(next,received?'Factura recibida.':'Factura devuelta a tránsito.',revision(),market);
       }catch(error){toast(error.message);}
     }
     if(action==='account-invoice'){
-      if(!can('materialesTransito'))return toast('Tu perfil no puede actualizar la contabilización de facturas.');
+      if(!editTransit())return toast('Tu perfil no puede actualizar la contabilización de facturas.');
       const accounted=button.dataset.value==='account';
       if(!confirm(accounted?`¿Confirmar que la factura ${button.dataset.invoice} ya fue contabilizada en SAP?`:`¿Quitar la marca de contabilización de la factura ${button.dataset.invoice}? La recepción de la mercancía se conserva.`))return;
       try{
-        const next=D.accountInvoice(APP.transitMaterials,button.dataset.invoice,accounted,(APP.currentUserProfile || {}).email || 'Administrador',new Date().toISOString());
-        core().pushUndoState('actualizar contabilización de factura');APP.transitMaterials=next;
-        refresh();save(accounted?'Factura marcada como contabilizada en SAP.':'Marca de contabilización retirada. La factura sigue recibida.');
+        const next=D.accountInvoice(transitRows(),button.dataset.invoice,accounted,(APP.currentUserProfile || {}).email || 'Administrador',new Date().toISOString());
+        await updateTransit(next,accounted?'Factura marcada como contabilizada en SAP.':'Marca de contabilización retirada. La factura sigue recibida.',revision(),market);
       }catch(error){toast(error.message);}
     }
     if(action==='create-client'){
@@ -335,7 +398,7 @@
   });
   document.addEventListener('input',event=>{
     if(event.target.id==='auditTransitSearch'){
-      const cursor=event.target.selectionStart;APP.auditTransitSearch=event.target.value;transitView();const input=document.getElementById('auditTransitSearch');input.focus();input.setSelectionRange(cursor,cursor);
+      const cursor=event.target.selectionStart;if(isJm())jmUi.query=event.target.value;else APP.auditTransitSearch=event.target.value;transitView();const input=document.getElementById('auditTransitSearch');input.focus();input.setSelectionRange(cursor,cursor);
     }
   });
   document.addEventListener('change',event=>{

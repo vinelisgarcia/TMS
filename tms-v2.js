@@ -1134,6 +1134,7 @@
       if (mobileOption) mobileOption.hidden = !allowed;
     });
     window.TMSJamaicaDispatch?.refresh();
+    window.TMSJamaicaTransit?.refreshAccess();
     window.TMSActivity?.refreshUI();
     window.TMSEUR1?.refreshAccess();
     syncMobileModuleSelect();
@@ -5730,7 +5731,7 @@
   function trackUnsubmittedDraft(event) {
     const control = event.target;
     if (!control || !control.matches || !control.matches('input,textarea,select')) return;
-    if ((!control.closest('#mainLayout') && !control.closest('#calendarDayNoteDialog, #transitEtaDialog, #transitNoteDialog')) || control.closest('#inventario, #showroom') || control.closest('#packingMiami, #auditoriaSistema, #eur1')) return;
+    if ((!control.closest('#mainLayout') && !control.closest('#calendarDayNoteDialog, #transitEtaDialog, #transitNoteDialog')) || control.closest('#inventario, #showroom, [data-jm-transit]') || control.closest('#packingMiami, #auditoriaSistema, #eur1')) return;
     if (control.type === 'search' || /search|filter|groupmode|^mobileModule|^rolePermissionSelect$|^prio(Date|PeriodFrom|PeriodTo)$|^(auditCost|incident|commercial|prio)(From|To)$/i.test(control.id || '') || control.classList.contains('search-input')) return;
     // Default to preserving editable controls, including id-less checkboxes,
     // file inputs and new forms added by other modules.
@@ -9275,7 +9276,7 @@
     }
   });
 
-  window.TMSAuditCore = { pushUndoState, hasPermission, isAdminUser, rebuildDerivedState, parseWorkbookRows: rowsFromWorksheet, getClienteConfigV2, ensureRouteConfig, saveLocalSnapshot };
+  window.TMSAuditCore = { pushUndoState, hasPermission, isAdminUser, rebuildDerivedState, parseWorkbookRows: rowsFromWorksheet, parseTransitMaterialsFile, transitMaterialIdentity, getClienteConfigV2, ensureRouteConfig, saveLocalSnapshot };
 
   window.iniciarConDemo = function iniciarConDemoDisabled() {
     alert('Los datos demo fueron deshabilitados. Importa una planificación real para comenzar.');

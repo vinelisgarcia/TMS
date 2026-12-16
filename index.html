@@ -1098,7 +1098,7 @@ html { -webkit-text-size-adjust: 100%; }
     <button class="nav-btn" id="nav-rutas" onclick="cambiarVista('rutas',this)">
       <span class="nav-icon">🧭</span><span class="nav-label">Rutas</span>
     </button>
-    <button class="nav-btn" id="nav-importaciones" onclick="cambiarVista('importaciones',this)">
+    <button class="nav-btn" hidden id="nav-importaciones" onclick="cambiarVista('importaciones',this)">
       <span class="nav-icon">↗</span><span class="nav-label">Control de importaciones</span>
     </button>
     <button class="nav-btn" id="nav-auditoriaJamaica" style="display:none" onclick="abrirAuditoriaJamaica()"><span class="nav-icon">📋</span><span class="nav-label">Auditoría Jamaica</span></button>
@@ -4680,9 +4680,11 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./tms-sync.js?v=20261130-recovery"></script>
 <script defer src="./warehouse-report-domain.js?v=20261103-executive"></script>
 <script defer src="./calendar-week-image.js?v=20261215-week-png"></script>
-<script defer src="./tms-v2.js?v=20261216-jm-sap-xml"></script>
+<script defer src="./tms-v2.js?v=20261216-jm-transit"></script>
 <script defer src="./tms-country-tabs.js?v=20261216-control"></script>
-<script defer src="./tms-audit-ui.js?v=20261124-reportes"></script>
+<style>#nav-importaciones[hidden]{display:none!important}</style>
+<script defer src="./tms-jm-transit.js?v=20261216-jm-transit"></script>
+<script defer src="./tms-audit-ui.js?v=20261216-jm-transit"></script>
 <script defer src="./inventory-domain.js?v=20261215-stock-value"></script>
 <script defer src="./inventory-counts-domain.js?v=20261124-showroom-import"></script>
 <script defer src="./inventory-trace-domain.js?v=20261103-trace"></script>
