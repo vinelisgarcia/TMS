@@ -1,0 +1,27 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Importaciones Jamaica | TMS</title>
+<link rel="stylesheet" href="../jamaica-dispatch/style.css?v=20261216-country-tabs"><link rel="stylesheet" href="./style.css?v=20261216">
+<script defer src="../vendor/xlsx-0.18.5.min.js"></script><script defer src="./domain.js?v=20261216"></script><script defer src="./app.js?v=20261216"></script></head>
+<body><main class="bound"><header class="intro"><p class="overline">Jamaica · Hora local de Kingston</p><h1>Control de importaciones</h1><p class="sub">Seguimiento desde el embarque hasta la recepción en almacén. No modifica Importaciones RD ni el calendario de Despachos.</p></header>
+<section class="workspace" aria-label="Embarques de Jamaica"><div class="content">
+  <div class="toolbar"><div><p class="overline">Embarques de Jamaica</p><h2>Seguimiento</h2></div>
+  <div class="controls"><button id="refresh" type="button">Actualizar</button><button id="add" type="button" class="primary" disabled>Nuevo embarque</button></div></div>
+  <div class="mini counts"><div><span>Embarques</span><strong id="count">0</strong></div><div><span>En aduana</span><strong id="customs-count">0</strong></div><div><span>Recibidos</span><strong id="received-count">0</strong></div></div>
+  <div class="controls filter"><label for="search">Buscar referencia, BL o puerto</label><input id="search" type="search" placeholder="Ej. Kingston"><label for="status-filter">Estado</label><select id="status-filter"><option value="">Todos</option><option value="open">Sin recibir</option><option value="en_aduana">En aduana</option><option value="liberado">Liberado</option><option value="received">Recibido</option></select><button id="export" type="button" disabled>Exportar Excel</button></div>
+  <div id="results" aria-live="polite"></div>
+</div></section>
+<section class="imports" aria-label="Importar Excel de embarques"><div><p class="overline">Carga de embarques</p><h2>Cargar Excel</h2><p>La columna <b>País de destino</b> identifica las líneas de Jamaica. Revisa antes de guardar. Una ETA no confirma llegada ni liberación.</p></div>
+<div class="import-actions"><label class="primary" for="xlsx">Seleccionar Excel</label><input id="xlsx" class="file-input" type="file" accept=".xls,.xlsx" disabled><button id="sample" type="button" class="outline">Descargar plantilla</button></div>
+<div id="review" hidden></div></section>
+<p id="state" role="status"></p><footer>Acceso inicial para la cuenta administradora autorizada. Los registros de Jamaica permanecen separados de RD.</footer></main>
+<dialog id="editor" aria-labelledby="edit-title"><div class="toolbar"><h2 id="edit-title">Nuevo embarque</h2><button type="button" id="close-editor">Cerrar</button></div>
+<form id="edit-form"><div class="form-grid">
+<label>Referencia <input name="ref" maxlength="80" placeholder="Ej. H260000"></label>
+<label>BL / guía <input name="bl" maxlength="80"></label>
+<label>Puerto de origen <input name="origin" maxlength="140"></label>
+<label>Puerto de destino <input name="destination" maxlength="140"></label>
+<label>Salida / ETD <input name="etd" type="date" min="2020-01-01" max="2100-12-31"></label>
+<label>ETA <input name="eta" type="date" min="2020-01-01" max="2100-12-31"></label>
+<label>Estado en aduana <select name="customs"><option value="pendiente">Pendiente de validar</option><option value="en_aduana">En aduana</option><option value="liberado">Liberado</option></select></label>
+<label>Recepción real en almacén <input name="received" type="date" min="2020-01-01" max="2100-12-31"></label>
+<label class="span">Notas<textarea name="notes" rows="3" maxlength="1500"></textarea></label>
+</div><button type="submit" id="save-editor" class="primary">Guardar en Jamaica</button><p id="edit-message" role="status"></p></form></dialog></body></html>

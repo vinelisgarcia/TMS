@@ -1005,6 +1005,7 @@ html { -webkit-text-size-adjust: 100%; }
 <link rel="stylesheet" href="./tms-glass.css?v=20261022-audit">
 <link rel="stylesheet" href="./tms-inventory.css?v=20261118-pending-registration">
 <link rel="stylesheet" href="./tms-responsive.css?v=20261215-week-png">
+<link rel="stylesheet" href="./tms-country-tabs.css?v=20261216-country-tabs">
 <link rel="stylesheet" href="./tms-reading.css?v=20261102-count-notes">
 <link rel="stylesheet" href="./calendar-reports.css?v=20261103-warehouse">
 <link rel="stylesheet" href="./tms-access.css?v=20261102-users-roles">
@@ -1062,7 +1063,7 @@ html { -webkit-text-size-adjust: 100%; }
         <option value="inventario">Inventario CT / AD</option>
         <option value="showroom">Inventario showroom</option>
         <option value="rutas">Rutas</option>
-        <option value="importaciones">Importaciones</option>
+        <option value="importaciones">Control de importaciones</option>
         <option value="auditoriaJamaica" hidden>Auditoría Jamaica</option>
         <option value="packingMiami" hidden>Packing list Miami</option>
         <option value="eur1" hidden>Verificador EUR.1</option>
@@ -1098,7 +1099,7 @@ html { -webkit-text-size-adjust: 100%; }
       <span class="nav-icon">🧭</span><span class="nav-label">Rutas</span>
     </button>
     <button class="nav-btn" id="nav-importaciones" onclick="cambiarVista('importaciones',this)">
-      <span class="nav-icon">↗</span><span class="nav-label">Importaciones</span>
+      <span class="nav-icon">↗</span><span class="nav-label">Control de importaciones</span>
     </button>
     <button class="nav-btn" id="nav-auditoriaJamaica" style="display:none" onclick="abrirAuditoriaJamaica()"><span class="nav-icon">📋</span><span class="nav-label">Auditoría Jamaica</span></button>
     <button class="nav-btn" id="nav-auditoriaSistema" style="display:none" onclick="cambiarVista('auditoriaSistema',this)"><span class="nav-icon">◷</span><span class="nav-label">Actividad del sistema</span></button>
@@ -1468,13 +1469,13 @@ html { -webkit-text-size-adjust: 100%; }
     <!-- ========== VISTA 3: CALENDARIO ========== -->
     <div id="calendario" class="view">
       <div class="view-title">Calendario de entregas</div>
-      <style>#jmDispatchOpen[hidden]{display:none!important}</style>
-      <button class="btn btn-outline" style="margin-bottom:12px" id="jmDispatchOpen" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="jmDispatchBox" hidden>Despachos Jamaica</button>
-      <dialog id="jmDispatchBox" aria-label="Despachos Jamaica" style="color:#162944;background:#fff;width:min(1320px,calc(100% - 20px));max-width:none;border:1px solid #d9e3ed;border-radius:12px;padding:10px">
-        <button class="btn btn-outline" type="button" id="jmDispatchBack">Volver a Despachos RD</button>
-        <iframe id="jmDispatchFrame" title="Despachos Jamaica" style="display:block;width:100%;height:76vh;min-height:280px;border:1px solid #d9e3ed;border-radius:10px;margin-top:10px"></iframe>
-      </dialog>
-
+      <div class="country-tabs" id="dispatchCountryTabs" role="group" aria-label="País del calendario" hidden>
+        <button class="country-tab" type="button" data-market="JM" aria-pressed="false" aria-controls="dispatchPanelJM"><span class="country-dot jm" aria-hidden="true"></span> Jamaica <small>JM</small></button>
+        <button class="country-tab" type="button" data-market="DO" aria-pressed="true" aria-controls="dispatchPanelDO"><span class="country-dot rd" aria-hidden="true"></span> República Dominicana <small>RD</small></button>
+      </div>
+      <section id="dispatchPanelJM" class="country-panel country-frame-panel" aria-label="Calendario Jamaica" hidden><iframe id="jmDispatchFrame" title="Calendario de despachos Jamaica"></iframe></section>
+      <div id="dispatchPanelDO" class="country-panel">
+        <p class="country-local" id="dispatchRDLocal" hidden>República Dominicana · Hora local de Santo Domingo</p>
       <div class="card" style="padding:14px 16px;">
         <div class="view-toolbar">
           <div style="display:flex;align-items:center;gap:8px;">
@@ -1507,6 +1508,7 @@ html { -webkit-text-size-adjust: 100%; }
         </div>
         <div id="queueSemanaContainer"></div>
       </div>
+      </div><!-- dispatchPanelDO -->
     </div>
 
     <!-- ========== VISTA 6: COMERCIAL ========== -->
@@ -1630,8 +1632,16 @@ html { -webkit-text-size-adjust: 100%; }
     <!-- ========== VISTA 10: IMPORTACIONES ========== -->
     <div id="importaciones" class="view">
       <div class="view-title">Control de importaciones</div>
+      <div class="country-tabs" id="importsCountryTabs" role="group" aria-label="País de importaciones" hidden>
+        <button class="country-tab" type="button" data-market="JM" aria-pressed="false" aria-controls="importsPanelJM"><span class="country-dot jm" aria-hidden="true"></span> Jamaica <small>JM</small></button>
+        <button class="country-tab" type="button" data-market="DO" aria-pressed="true" aria-controls="importsPanelDO"><span class="country-dot rd" aria-hidden="true"></span> República Dominicana <small>RD</small></button>
+      </div>
+      <section id="importsPanelJM" class="country-panel country-frame-panel" aria-label="Importaciones Jamaica" hidden><iframe id="jmImportsFrame" title="Importaciones Jamaica"></iframe></section>
+      <div id="importsPanelDO" class="country-panel">
+        <p class="country-local" id="importsRDLocal" hidden>República Dominicana · Seguimiento de embarques</p>
       <div id="importacionesMount">
         <div class="empty-state"><div class="empty-icon">↗</div><p>Cargando módulo de importaciones...</p></div>
+      </div>
       </div>
     </div>
 
@@ -4671,7 +4681,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./warehouse-report-domain.js?v=20261103-executive"></script>
 <script defer src="./calendar-week-image.js?v=20261215-week-png"></script>
 <script defer src="./tms-v2.js?v=20261216-jm500"></script>
-<script defer src="./jamaica-dispatch/bridge.js?v=20261216-jm500"></script>
+<script defer src="./tms-country-tabs.js?v=20261216-country-tabs"></script>
 <script defer src="./tms-audit-ui.js?v=20261124-reportes"></script>
 <script defer src="./inventory-domain.js?v=20261215-stock-value"></script>
 <script defer src="./inventory-counts-domain.js?v=20261124-showroom-import"></script>
@@ -4707,7 +4717,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./fiscal-xml-domain.js?v=20261127-dgii"></script>
 <script defer src="./fiscal-xml.js?v=20261127-dgii"></script>
 <link rel="stylesheet" href="./tms-modules.css?v=20261127-fiscal">
-<script defer src="./tms-modules.js?v=20261127-fiscal"></script>
+<script defer src="./tms-modules.js?v=20261216-country-tabs"></script>
 <script defer src="./sap-saved-files.js?v=20261116-sap-saved-files"></script>
 <link rel="stylesheet" href="./tms-settings.css?v=20261118-client-report">
 <script defer src="./tms-settings.js?v=20261118-settings-routes"></script>
