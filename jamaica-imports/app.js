@@ -2,7 +2,7 @@
 const D=JamaicaImportsDomain,$=id=>document.getElementById(id);
 const e=(tag,label,cl)=>{const n=document.createElement(tag);if(label!==undefined)n.textContent=label;if(cl)n.className=cl;return n;};
 const controls=['add','export','xlsx'];
-let rows=[],revision=null,busy=false,editing=null,pending=null;
+let rows=[],revision=null,busy=false,editing=null,pending=null,writePending=false,parsingUpload=false,editorBaseline=null;
 const bridge=()=>window.parent!==window?window.parent.TMSJamaicaImports:null;
 const txt=(id,text)=>{$(id).textContent=text};
 function busyUi(flag){for(const id of controls)$(id).disabled=flag||revision===null;$('refresh').disabled=flag;}
@@ -38,20 +38,29 @@ async function loadRemote(){
 }
 async function save(values){
  if(busy||revision===null)throw Error('Actualiza la vista antes de guardar.');
- busy=true;busyUi(true);
+ busy=true;writePending=true;busyUi(true);
  try{const result=await bridge().save(window,revision,values);if(!Number.isSafeInteger(result?.revision))throw Error('No se pudo confirmar el guardado. Actualiza antes de intentar de nuevo.');}
- finally{busy=false;busyUi(false);}
+ finally{writePending=false;busy=false;busyUi(false);}
 }
 const form=$('edit-form');
+const editorSnapshot=()=>JSON.stringify([...new FormData(form)]);
+const editorDirty=()=>$('editor').open&&editorBaseline!==editorSnapshot();
+window.TMSJamaicaImportDraft=()=>writePending||parsingUpload||editorDirty()||!!(pending&&!pending.errors.length&&pending.rows.length);
+function discardReview(){
+ if(busy)return;
+ pending=null;$('review').hidden=true;$('review').replaceChildren();$('xlsx').focus();
+}
+
 function open(row){
  if(revision===null||busy)return;
  editing=row?.id||null;form.reset();txt('edit-title',editing?'Editar embarque':'Nuevo embarque');txt('edit-message','');
  if(row)for(const f of D.fields)if(form.elements.namedItem(f))form.elements.namedItem(f).value=row[f]||'';
- $('editor').showModal();
+ editorBaseline=editorSnapshot();$('editor').showModal();
 }
 $('add').onclick=()=>open(null);
-$('close-editor').onclick=()=>$('editor').close();
-$('refresh').onclick=loadRemote;
+$('close-editor').onclick=()=>{if(!writePending)$('editor').close();};
+$('editor').addEventListener('cancel',ev=>{if(writePending)ev.preventDefault();});
+$('refresh').onclick=()=>{if(pending&&!pending.errors.length&&pending.rows.length){txt('state','Guarda o descarta la revisión del Excel antes de actualizar.');return;}return loadRemote();};
 $('search').oninput=render;$('status-filter').onchange=render;
 form.onsubmit=async ev=>{
  ev.preventDefault();const data=Object.fromEntries(new FormData(form));data.country='JM';if(editing)data.id=editing;
@@ -86,18 +95,19 @@ function workbook(buf){
 }
 $('xlsx').onchange=async ev=>{
  const file=ev.target.files[0];ev.target.value='';if(!file||busy||revision===null)return;
- const startRev=revision;pending=null;$('review').hidden=true;busy=true;busyUi(true);
+ const startRev=revision;pending=null;$('review').hidden=true;busy=true;parsingUpload=true;busyUi(true);
  try{
    if(!/\.xlsx?$/i.test(file.name)||file.size>5*1024*1024)throw Error('Selecciona un Excel de hasta 5 MB.');
    const result=D.parse(workbook(await file.arrayBuffer()),rows);
    if(revision!==startRev)throw Error('El registro cambió. Revisa y vuelve a cargar el Excel.');
    drawReview(result);
  }catch(err){txt('state',err.message);}
- finally{busy=false;busyUi(false);}
+ finally{parsingUpload=false;busy=false;busyUi(false);}
 };
 function drawReview(result){
  const panel=$('review');panel.hidden=false;pending=result;txt('state','');
  panel.replaceChildren(e('h3',result.rows.length+' embarques de Jamaica para revisar'),e('p',result.outside+' filas de RD fuera de esta carga.'));
+ const cancel=e('button','Descartar revisión');cancel.type='button';cancel.onclick=discardReview;panel.append(cancel);
  if(result.errors.length){const ul=e('ul',undefined,'issues');for(const msg of result.errors.slice(0,8))ul.append(e('li',msg));if(result.errors.length>8)ul.append(e('li','Y '+(result.errors.length-8)+' avisos más.'));panel.append(ul,e('p','Corrige el archivo para guardar. No se cambió ningún registro.','note'));return;}
  const table=e('table'),head=e('thead'),tr=e('tr');for(const k of ['Referencia','BL','Destino','ETA','Acción']){const t=e('th',k);t.scope='col';tr.append(t)}head.append(tr);table.append(head);const tbody=e('tbody');
  for(const r of result.rows.slice(0,20)){const t=e('tr');for(const val of [r.ref,r.bl,r.destination,r.eta,r.id?'Actualizar':'Nuevo'])t.append(e('td',val||'—'));tbody.append(t)}
@@ -105,7 +115,7 @@ function drawReview(result){
  if(result.rows.length>20)panel.append(e('p','Se muestran 20 de '+result.rows.length+' embarques.','note'));
  const b=e('button','Guardar embarques de Jamaica','primary');b.type='button';b.onclick=async()=>{
    if(pending!==result||busy)return;b.disabled=true;
-   try{await save(result.rows);if(await loadRemote())txt('state',result.rows.length+' embarques guardados en Jamaica. Importaciones RD no cambió.');}
+   try{await save(result.rows);pending=null;$('review').hidden=true;if(await loadRemote())txt('state',result.rows.length+' embarques guardados en Jamaica. Importaciones RD no cambió.');}
    catch(err){txt('state',err.message);b.disabled=false;}
  };
  panel.append(b);

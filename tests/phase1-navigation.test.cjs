@@ -41,7 +41,7 @@ function fixture(initial, pilot=false){
   return {location,history,document,window,allowed,
     selectCountry(value){docEvents.change({target:{id:'tmsOperationCountry',value}});},
     get market(){return selection;},
-    login(){APP.currentUserProfile.rol='Operador';for(const id of ['dashboard','calendario','inventario','importar'])allowed.add(id);if(pilot){allowed.add('materialesTransito'); if(location.searchParams.get('pais')==='JM')window.TMSCountryContext.set('JM');}winEvents['tms-permissions-changed']()},
+    login(){APP.currentUserProfile.rol='Operador';for(const id of ['dashboard','calendario','inventario','importar','comercial'])allowed.add(id);if(pilot){allowed.add('materialesTransito'); if(location.searchParams.get('pais')==='JM')window.TMSCountryContext.set('JM');}winEvents['tms-permissions-changed']()},
     click(id,metaKey=false){let prevented=false;docEvents.click({target:{closest:()=>({dataset:{tmsModule:id}})},button:0,metaKey,preventDefault(){prevented=true}});return prevented},
     setDirty(flag){dirty=flag}, setFile(file){files=[file]}, get alerts(){return alerts},get active(){return active}
   };
@@ -50,7 +50,7 @@ const f=fixture('/?modulo=rutas&example=1');
 assert(f.document.body.classList.contains('module-home'));
 f.login();
 assert.equal(f.active,'dashboard');
-assert.match(f.document.getElementById('moduleHome').innerHTML,/target="_blank" rel="noopener"/);
+assert.doesNotMatch(f.document.getElementById("moduleHome").innerHTML, /Abrir en otra pestaña/); assert.match(f.document.getElementById("moduleHome").innerHTML, />Hoy</);
 assert.doesNotMatch(f.document.getElementById('moduleHome').innerHTML,/data-tms-module="importaciones"/);
 f.window.cambiarVista('calendario');
 f.click(null); assert.equal(f.location.search,'?example=1');
@@ -71,7 +71,7 @@ console.log('Pass: permission-filtered landing + deep links, same-tab home, back
 
 const pilot=fixture('/',true);assert.doesNotMatch(pilot.document.getElementById('moduleHome').innerHTML||'', /País de operación/);
 pilot.login();assert.match(pilot.document.getElementById('moduleHome').innerHTML,/País de operación/);
-assert.match(pilot.document.getElementById('moduleHome').innerHTML,/Otros módulos/);
+assert.match(pilot.document.getElementById('moduleHome').innerHTML,/Módulos generales/);
 pilot.selectCountry('JM');assert.equal(pilot.market,'JM');assert.equal(pilot.location.searchParams.get('pais'),'JM');
 pilot.click('rutas');assert.equal(pilot.active,'calendario');assert.equal(pilot.location.searchParams.get('pais'),'JM');
 pilot.window.cambiarVista('dashboard');assert.equal(pilot.active,'calendario');
@@ -85,3 +85,14 @@ pilot.setDirty(false);pilot.click('importaciones');assert.equal(pilot.active,'ma
 const jamaicaLink=fixture('/?modulo=rutas&pais=JM',true);jamaicaLink.login();assert.equal(jamaicaLink.active,'calendario');
 const rejected=fixture('/?modulo=rutas&pais=JM');rejected.login();assert.equal(rejected.active,'dashboard');
 console.log('Pass: Jamaica pilot, country history, safe draft switch, routes start in calendar, unrelated modules unaffected.');
+const comercial=fixture('/',true);comercial.login();comercial.click('comercial');
+assert.equal(comercial.active,'comercial');
+comercial.click(null);comercial.selectCountry('JM');comercial.click('comercial');
+assert.equal(comercial.active,'calendario');
+assert.equal(comercial.location.searchParams.get('pais'),'JM');
+comercial.window.cambiarVista('comercial');assert.equal(comercial.active,'calendario');
+const comercialDeep=fixture('/?modulo=comercial&pais=JM',true);comercialDeep.login();
+assert.equal(comercialDeep.active,'calendario');
+const comercialRestricted=fixture('/?modulo=comercial&pais=JM');comercialRestricted.allowed.add('comercial');comercialRestricted.login();
+assert.equal(comercialRestricted.active,'comercial');
+console.log('Pass: Hoy and native modified-click; Comercial RD table, Jamaica calendar only, deep-link and denied pilot.');

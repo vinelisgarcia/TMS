@@ -10,7 +10,7 @@
   };
   const permission = {configClientes:'configuracion'};
   const canSee = id => !!window.TMSAuditCore?.hasPermission(permission[id] || id, 'ver');
-  const jamaicaViews = { rutas: ['calendario'], importaciones: ['materialesTransito','importaciones','auditoriaJamaica'] };
+  const jamaicaViews = { comercial: ['calendario'], rutas: ['calendario'], importaciones: ['materialesTransito','importaciones','auditoriaJamaica'] };
   const countryCore = () => window.TMSCountryContext;
   const market = () => countryCore()?.allowed() && countryCore().get() === 'JM' ? 'JM' : 'DO';
   const isCountryModule = id => Object.hasOwn(jamaicaViews, id);
@@ -31,13 +31,13 @@
   };
   const navKey = 'tmsModulePosition';
   let current = moduleFromUrl(), position = 0, returning = false;
-  let syncingCountry = false;
+  let syncingCountry = false, bottomSignature = '';
   let initialized = false, previousView = '', sapNavigate, homeSignature = '';
   const subviews = new Map();
   const activeView = () => document.querySelector('.view.active')?.id;
   function blocked() {
     const sap = document.getElementById('sapModuleDialog');
-    return (window.TMSAuditCore?.hasUnsubmittedDraft?.() === true) || countryCore()?.canChange?.() === false ||
+    return (window.TMSAuditCore?.hasUnsubmittedDraft?.() === true) || !!window.TMSJamaicaDispatch?.hasDraft?.() || countryCore()?.canChange?.() === false ||
       !!(sap?.open && Array.from(sap.querySelectorAll('input[type="file"]')).some(input => input.files?.length));
   }
   function warnDraft() {
@@ -53,8 +53,9 @@
     current = next;
     initialized = false;
     update();
-    const focus = document.body.classList.contains('module-home') ? document.querySelector('.module-card') :
-      [document.getElementById('moduleBack'), document.getElementById('mobileHomeLink')].find(link => link?.getClientRects().length);
+    window.TMSJamaicaDispatch?.refresh?.();
+    const focus = [...document.querySelectorAll('#tmsWorkspaceNav [aria-current="page"],#tmsWorkspaceNav summary.current-more')]
+      .find(link => link.getClientRects().length);
     if (!document.getElementById('sapModuleDialog')?.open) focus?.focus();
   }
   function onPop(event) {
@@ -87,24 +88,44 @@
     const focused = document.activeElement?.id === 'tmsOperationCountry';
     const selector = !countryCore()?.allowed() ? '' :
       '<div class="module-country"><label for="tmsOperationCountry">País de operación</label><select id="tmsOperationCountry"><option value="DO">República Dominicana</option><option value="JM">Jamaica</option></select></div>';
-    const cards = collection => collection.map(([id,module]) => `<div class="module-card-group"><a class="module-card" href="?modulo=${id}" data-tms-module="${id}" aria-label="${module.title}"><span class="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${module.icon}</svg></span><span class="module-card-body"><strong>${module.label}</strong></span></a><a class="module-card-new-tab" href="?modulo=${id}" target="_blank" rel="noopener" aria-label="${module.label}: abrir en otra pestaña">Abrir en otra pestaña</a></div>`).join('');
+    const cards = collection => collection.map(([id,module]) => `<div class="module-card-group"><a class="module-card" href="?modulo=${id}" data-tms-module="${id}" aria-label="${module.title}"><span class="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${module.icon}</svg></span><span class="module-card-body"><strong>${module.label}</strong></span></a></div>`).join('');
     const primary = selector ? entries.filter(([id]) => isCountryModule(id)) : entries;
     const other = selector ? entries.filter(([id]) => !isCountryModule(id)) : [];
-    home.innerHTML = '<div class="module-home-heading"><span>ÁLVAREZ · ESPACIO DE TRABAJO</span><h1>¿Qué quieres gestionar hoy?</h1><p>Elige el módulo que necesitas.</p>' + selector + '</div><div class="module-cards">' + cards(primary) + '</div>' +
-      (other.length ? '<section class="module-independent" aria-labelledby="moduleIndependentTitle"><h2 id="moduleIndependentTitle">Otros módulos (no cambian con este selector)</h2><div class="module-cards">' + cards(other) + '</div></section>' : '');
+    const dayLinks = (market() === 'JM'
+      ? [['rutas','calendario','Calendario de Jamaica'],['comercial','calendario','Pedidos de Jamaica'],['importaciones','materialesTransito','Materiales en tránsito · Jamaica']]
+      : [['rutas','calendario','Calendario de despacho'],['rutas','prioridades','Prioridades'],['rutas','solicitudesAlmacen','Solicitudes a almacén']])
+      .filter(([id,view]) => viewsFor(id).includes(view) && canSee(view));
+    const today = dayLinks.length ? '<section class="module-today" aria-labelledby="moduleTodayTitle"><h2 id="moduleTodayTitle">Accesos rápidos</h2><div class="module-today-links">' +
+      dayLinks.map(([id,view,label]) => `<a href="?modulo=${id}" data-tms-module="${id}" data-tms-view="${view}">${label}</a>`).join('') + '</div></section>' : '';
+    home.innerHTML = '<div class="module-home-heading"><h1>Hoy</h1>' + selector + '</div>' + today + '<h2 class="workspace-modules-heading">Módulos</h2><div class="module-cards">' + cards(primary) + '</div>' +
+      (other.length ? '<section class="module-independent" aria-labelledby="moduleIndependentTitle"><h2 id="moduleIndependentTitle">Módulos generales</h2><div class="module-cards">' + cards(other) + '</div></section>' : '');
     const select = home.querySelector('#tmsOperationCountry');
     if (select) { select.value = market(); if (focused) select.focus(); }
-    home.querySelectorAll('.module-card-group').forEach(group => {
-      const link = group.querySelector('[data-tms-module]');
-      const url = moduleUrl(link.dataset.tmsModule);
-      link.href = url;
-      group.querySelector('.module-card-new-tab').href = url;
+    home.querySelectorAll('[data-tms-module]').forEach(link => {
+      link.href = moduleUrl(link.dataset.tmsModule);
     });
     if (!home.querySelector('.module-card')) home.querySelector('.module-cards').innerHTML = '<p>No tienes módulos asignados. Solicita acceso a un administrador.</p>';
+  }
+  function renderBottom() {
+    const nav = document.getElementById('tmsWorkspaceNav');
+    if (!nav) return;
+    const primary = [null,'rutas','inventarios','comercial'].filter(id => !id || moduleAvailable(id));
+    const extra = ['importaciones','facturacion','configuracion'].filter(moduleAvailable);
+    const signature = JSON.stringify([current,market(),primary,extra,...primary.concat(extra).map(id=>moduleUrl(id))]);
+    if (signature === bottomSignature) return;
+    bottomSignature = signature;
+    const icon = path => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
+    const link = (id, css='') => `<a class="tms-workspace-link ${css}" href="?modulo=${id || ''}" data-tms-module="${id || ''}"${current===id?' aria-current="page"':''}>${icon(id ? modules[id].icon : '<path d="m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10"/>')}<span>${id ? modules[id].label : 'Hoy'}</span></a>`;
+    nav.innerHTML = primary.map(id=>link(id)).join('') +
+      (extra.length ? '<details class="tms-workspace-more"><summary class="tms-workspace-link' + (extra.includes(current) ? ' current-more' : '') + '">' +
+        icon('<path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3"/>') + '<span>Más</span></summary><div class="tms-workspace-extra">' +
+        extra.map(id=>link(id)).join('') + '</div></details>' + extra.map(id=>link(id,'desktop-nav')).join('') : '');
+    nav.querySelectorAll('a[data-tms-module]').forEach(a => { a.href=moduleUrl(a.dataset.tmsModule || null); });
   }
   function update() {
     if (syncingCountry || !window.TMSAuditCore || typeof APP === 'undefined' || !APP.currentUserProfile || document.getElementById('mainLayout').style.display === 'none') return;
     render();
+    renderBottom();
     document.body.classList.toggle('module-home', !current);
     const back = document.getElementById('moduleBack');
     back.hidden = !current;
@@ -133,7 +154,8 @@
       history.replaceState(history.state, '', moduleUrl(null));
       update(); return;
     }
-    if (current && !initialized) {
+    const view = activeView();
+    if (current && (!initialized || (view && (!viewsFor(current).includes(view) || !canSee(view))))) {
       initialized = true;
       const remembered = subviews.get(market() + ':' + current);
       const first = remembered && viewsFor(current).includes(remembered) && canSee(remembered) ? remembered :
@@ -161,6 +183,18 @@
   window.addEventListener('DOMContentLoaded', () => {
     const main = document.getElementById('mainLayout');
     const home = document.createElement('main'); home.id = 'moduleHome'; main.prepend(home);
+    const workspaceNav = document.createElement('nav');
+    workspaceNav.id = 'tmsWorkspaceNav';
+    workspaceNav.setAttribute('aria-label','Navegación principal');
+    main.appendChild(workspaceNav);
+    document.addEventListener('click', event => {
+      const more = workspaceNav.querySelector('details[open]');
+      if (more && !event.target.closest?.('.tms-workspace-more summary')) more.open=false;
+    });
+    document.addEventListener('keydown', event => {
+      const more = workspaceNav.querySelector('details[open]');
+      if (more && event.key === 'Escape') { more.open=false; more.querySelector('summary').focus(); }
+    });
     const mobileBack = document.createElement('a'); mobileBack.id = 'mobileHomeLink'; mobileBack.href = moduleUrl(null); mobileBack.textContent = '← Inicio'; main.insertBefore(mobileBack, document.getElementById('mobileModuleNav'));
     const back = document.createElement('a'); back.id = 'moduleBack'; back.href = moduleUrl(null); back.innerHTML = '← Inicio <span></span>'; document.getElementById('sidebar').prepend(back);
     const dialog = document.createElement('dialog'); dialog.id = 'sapModuleDialog'; dialog.setAttribute('aria-labelledby','sapDialogTitle');
@@ -188,6 +222,8 @@
       if (next === current || returning || (next && !moduleAvailable(next))) return;
       if (blocked()) { warnDraft(); return; }
       history.pushState({ ...history.state, [navKey]: ++position }, '', moduleUrl(next));
+      const view = link.dataset.tmsView;
+      if (view && viewsFor(next).includes(view) && canSee(view)) subviews.set(market() + ':' + next, view);
       switchModule(next);
     });
     document.addEventListener('change', event => {

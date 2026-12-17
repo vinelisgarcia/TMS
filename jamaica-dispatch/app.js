@@ -5,8 +5,15 @@ const words=(el,s)=>{el.textContent=s;return el};
 const el=(tag,value,cls)=>{const a=document.createElement(tag);if(value!==undefined)a.textContent=value;if(cls)a.className=cls;return a};
 const titles=['País de despacho','Fecha de despacho','Cliente final','Dirección de entrega','Pedido','Línea','Material','Cantidad','Unidad','Entregado','Ruta','Camión','Viaje'];
 let active='JM', pending=null, selected=Object.fromEntries(Object.keys(D.countries).map(k=>[k,D.monday(D.today(D.countries[k].tz))]));
-let rows=[], revision=null, busy=false, lastControlDate=null;
+let rows=[], revision=null, busy=false, writing=false, parsing=false, lastControlDate=null;
 function api(){return window.parent!==window?window.parent.TMSJamaicaDispatch:null}
+const readOnly=()=>api()?.readOnly?.(window)===true;
+window.TMSDispatchHasDraft=()=>!readOnly()&&(writing||parsing||!$('review').hidden||($('detail').open&&!$('edit-line').hidden));
+window.TMSDispatchRefreshMode=()=>{
+ const previous=document.documentElement.classList.contains('dispatch-readonly'), next=readOnly();
+ document.documentElement.classList.toggle('dispatch-readonly',next);
+ if(previous!==next&&$('detail').open)$('detail').close();
+};
 async function refreshRemote(){
  if(busy)return;
  busy=true;$('file').disabled=true;$('reload-jm').disabled=true;
@@ -20,12 +27,16 @@ async function refreshRemote(){
  finally{busy=false;$('file').disabled=revision===null;$('reload-jm').disabled=false;}
 }
 async function writeRemote(op,payload,date){
+ if(readOnly())throw Error('Comercial Jamaica es de solo consulta.');
  if(revision===null||busy)throw Error('Actualiza el calendario antes de guardar.');
- busy=true;$('file').disabled=true;$('reload-jm').disabled=true;
+ writing=true;busy=true;$('file').disabled=true;$('reload-jm').disabled=true;
  try{return op==='control'?await api().control(window,revision,date,payload):await api().save(window,revision,op,payload);}
- finally{busy=false;$('file').disabled=false;$('reload-jm').disabled=false;}
+ finally{writing=false;busy=false;$('file').disabled=false;$('reload-jm').disabled=false;}
 }
-$('reload-jm').onclick=refreshRemote;
+$('reload-jm').onclick=()=>{
+ if(window.TMSDispatchHasDraft()){words($('message'),'Guarda o descarta la revisión antes de actualizar.');return;}
+ refreshRemote();
+};
 function groupRows(source){
  const map=new Map();
  for(const r of source){const key=JSON.stringify([r.date,r.route,r.truck,r.trip,r.customerId||r.customer,r.address]);if(!map.has(key))map.set(key,{date:r.date,route:r.route,truck:r.truck,trip:r.trip,customer:r.customer,address:r.address,lines:[]});map.get(key).lines.push(r)}
@@ -55,13 +66,14 @@ function open(g){
    r.order+' / '+r.line,r.material,qtyLabel(r.quantity,r.unit),qtyOrUnknown(r.delivered,r.unit),
    qtyOrUnknown(r.previousPending,r.unit),qtyOrUnknown(C.pending(r),r.unit),r.controlDate||'Sin control',r.shipDate||'No informado'
  ])));
- for(const r of g.lines){
+ if(!readOnly())for(const r of g.lines){
    const b=el('button','Programar '+r.order+' / '+r.line+' · '+r.material,'outline');
    b.addEventListener('click',()=>editLine(r));$('detail-data').append(b)
  }
  $('detail').showModal();
 }
 function editLine(r){
+ if(readOnly())return;
  const box=$('edit-line');box.hidden=false;
  const title=el('h3','Programar '+r.order+' / '+r.line+' · '+r.material);
  const form=el('form');const schema=[['date','Fecha de entrega','date',10],['route','Ruta','text',80],['truck','Camión','text',32],['trip','Viaje','text',32]];
@@ -144,8 +156,10 @@ function showReview(result){
    };
    $('review').append(confirm);
  }
+ discardReview();
 }
 function clearPreview(){pending=null;$('review').hidden=true;}
+function discardReview(){const cancel=el('button','Descartar revisión','outline');cancel.type='button';cancel.onclick=()=>{if(!writing)clearPreview();};$('review').append(cancel);}
 $('load-mode').onchange=()=>{
  clearPreview();
  const control=$('load-mode').value==='control';
@@ -162,7 +176,7 @@ function showControlReview(result){
  if(result.rows.length)panel.append(table(['Pedido / línea','Material','Pendiente anterior','Entregado acumulado según SAP','Pendiente actual'],result.rows.map(({row:r,oldPending,newPending})=>[
   r.order+' / '+r.line,r.material,qtyOrUnknown(oldPending,r.unit),qtyOrUnknown(r.delivered,r.unit),qtyOrUnknown(newPending,r.unit)
  ])));
- if(result.errors.length){panel.append(el('p','No se cambió ningún registro.','note'));return;}
+ if(result.errors.length){panel.append(el('p','No se cambió ningún registro.','note'));discardReview();return;}
  const b=el('button','Aplicar control de Jamaica','primary');b.type='button';b.onclick=async()=>{
    if(pending!==result||busy)return;b.disabled=true;
    try{
@@ -170,12 +184,13 @@ function showControlReview(result){
      await refreshRemote();
      if(revision!==null)words($('message'),result.rows.length+' líneas de Jamaica actualizadas. La programación no cambió.');
    }catch(err){words($('message'),err.message);b.disabled=false;}
- };panel.append(b);
+ };panel.append(b);discardReview();
 }
 $('file').onchange=async e=>{
+ if(readOnly())return;
  const file=e.target.files[0];e.target.value='';if(!file||revision===null||busy)return;
  const mode=$('load-mode').value,startRev=revision;let date=$('control-date').value;
- $('file').disabled=true;pending=null;$('review').hidden=true;words($('message'),'Leyendo archivo en este navegador…');
+ parsing=true;$('file').disabled=true;pending=null;$('review').hidden=true;words($('message'),'Leyendo archivo en este navegador…');
  try{if(file.size>8*1024*1024)throw Error('El máximo para esta vista previa es 8 MB.');const buf=await file.arrayBuffer();
  if(!/\.(?:xlsx?|xml)$/i.test(file.name))throw Error('Selecciona la exportación SAP en formato XML, XLS o XLSX.');
  const sheets=workbook(buf);
@@ -189,7 +204,8 @@ $('file').onchange=async e=>{
  }else showReview(parsed);
  words($('message'),'');
  }catch(err){words($('message'),err?.message||'No se pudo leer el archivo.');}
- finally{$('file').disabled=false}
+ finally{parsing=false;$('file').disabled=false}
 };
+window.TMSDispatchRefreshMode();
 render();
 refreshRemote();

@@ -20,7 +20,6 @@ body.theme-dark #loginScreen .login-error{color:#ffb4b4}
 #moduleHome .module-card:is(:hover,:focus-visible){transform:none;box-shadow:none;border-color:var(--shell-accent)}
 #moduleHome :is(.module-icon,.module-arrow,.module-card-footer){color:var(--shell-accent)}
 #moduleHome .module-icon{background:var(--shell-tint)}
-#moduleHome .module-card-new-tab{display:flex;align-items:center;min-height:44px;font-size:.88rem;letter-spacing:0;color:var(--shell-accent);padding-inline:8px;text-decoration:underline;text-underline-offset:3px}
 #sessionBootstrap .session-bootstrap-mark{border-color:var(--shell-edge);border-top-color:var(--shell-accent)}
 :is(#appHeader,#sidebar,#mobileModuleNav,#mobileQuickNav,#moduleHome,#loginScreen) :is(a,button,input,select,summary):focus-visible{outline:2px solid var(--shell-focus);outline-offset:3px}
 @media(max-width:600px){#moduleHome .module-card-body strong{font-size:14px}}
@@ -31,3 +30,38 @@ body.theme-dark #loginScreen .login-error{color:#ffb4b4}
 #moduleHome .module-independent{margin-top:22px}
 #moduleHome .module-independent h2{font-size:1rem;color:var(--shell-muted);margin-bottom:10px;font-weight:650}
 @media(max-width:600px){#moduleHome .module-country{align-items:stretch;flex-direction:column;max-width:100%}#moduleHome .module-country select{width:100%}}
+
+#moduleHome .module-today{max-width:1150px;margin:0 auto 1.25rem;padding:1rem 1.15rem;border:1px solid var(--shell-edge);border-radius:12px;background:var(--shell-paper)}
+#moduleHome .module-today h2{margin:0;color:var(--shell-ink);font-size:1.15rem}
+#moduleHome .module-today p{margin:.25rem 0 .65rem;color:var(--shell-muted)}
+#moduleHome .module-today-links{display:flex;flex-wrap:wrap;gap:.5rem}
+#moduleHome .module-today-links a{border:1px solid var(--shell-edge);border-radius:8px;min-height:44px;display:inline-flex;align-items:center;padding:.35rem .75rem;color:var(--shell-accent);background:var(--shell-tint);text-decoration:none;font-weight:650}
+
+/* Main workspace navigation. Existing sidebar and mobile picker remain for operations inside the workspace. */
+body #mobileQuickNav,body #mobileHomeLink,body #sidebar #moduleBack{display:none!important}
+#tmsWorkspaceNav{position:fixed;inset:auto 0 0;z-index:45;display:flex;align-items:stretch;justify-content:center;padding:4px max(6px,calc((100vw - 960px)/2)) calc(4px + env(safe-area-inset-bottom,0px));background:var(--shell-paper);border-top:1px solid var(--shell-edge)}
+#tmsWorkspaceNav .tms-workspace-link,#tmsWorkspaceNav details{flex:1;min-width:0}
+#tmsWorkspaceNav .tms-workspace-link{min-height:54px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;padding:4px 2px;font-size:.75rem;line-height:1.2;font-weight:650;color:var(--shell-muted);text-align:center;text-decoration:none;overflow-wrap:anywhere;border-radius:8px}
+#tmsWorkspaceNav svg{flex:none;width:21px;height:21px}
+#tmsWorkspaceNav [aria-current=page],#tmsWorkspaceNav .current-more{color:var(--shell-accent);background:var(--shell-tint)}
+#tmsWorkspaceNav .tms-workspace-link:focus-visible{outline:2px solid var(--shell-focus);outline-offset:-2px}
+#tmsWorkspaceNav details{display:none}
+body #mainLayout,body.module-home #mainLayout{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))!important}
+#appHeader #auditWorkspaceLabel{display:none!important}
+body #appHeader{min-height:54px;padding-block:4px}
+body:not(.module-home) #mobileModuleNav .mobile-module-bar{padding-block:3px}
+@media(max-width:650px){
+ #tmsWorkspaceNav{padding-inline:4px}
+ #tmsWorkspaceNav details{display:block}
+ #tmsWorkspaceNav .desktop-nav{display:none}
+ #tmsWorkspaceNav summary{cursor:pointer;list-style:none}
+ #tmsWorkspaceNav summary::-webkit-details-marker{display:none}
+ #tmsWorkspaceNav .tms-workspace-extra{position:absolute;inset:auto 7px calc(100% + 6px) auto;min-width:164px;padding:6px;border:1px solid var(--shell-edge);border-radius:12px;background:var(--shell-paper);box-shadow:0 6px 20px #0003}
+ #tmsWorkspaceNav .tms-workspace-extra .tms-workspace-link{flex-direction:row;justify-content:flex-start;min-height:44px;padding:8px;gap:9px;font-size:.82rem}
+}
+
+body.module-home #mobileModuleNav{display:none!important}
+#moduleHome .module-home-heading{margin-bottom:14px}
+#moduleHome .module-country{margin:10px 0 0}
+#moduleHome .workspace-modules-heading{max-width:1150px;margin:0 auto .65rem;font-size:1rem;color:var(--shell-ink)}
+#moduleHome .module-today h2{margin:0 0 .55rem}

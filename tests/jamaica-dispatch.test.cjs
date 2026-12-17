@@ -36,7 +36,7 @@ test('Country controller keeps the owner gate and calls the new Control RPC only
  const country=mk();country.dataset={market:'JM'};
  ids.dispatchCountryTabs.querySelectorAll=()=>[country];
  const w={},calls=[],p={rol:'Admin',activo:true,email:'another@example.invalid'};
- vm.runInNewContext(fs.readFileSync(path.join(root,'tms-country-tabs.js'),'utf8'),{window:w,APP:{currentUserProfile:p},document:{getElementById:k=>ids[k]},SB:{rpc:async (...v)=>{calls.push(v);return {data:{revision:0,rows:[]}}}}});
+ vm.runInNewContext(fs.readFileSync(path.join(root,'tms-country-tabs.js'),'utf8'),{window:w,URL,location:{href:'https://fixture.invalid/?modulo=rutas&pais=JM'},APP:{currentUserProfile:p},document:{getElementById:k=>ids[k]},SB:{rpc:async (...v)=>{calls.push(v);return {data:{revision:0,rows:[]}}}}});
  const b=w.TMSJamaicaDispatch, frame=ids.jmDispatchFrame;
  a.equal(ids.dispatchCountryTabs.hidden,true);await a.rejects(b.control(frame.contentWindow,0,'2026-12-16',[]),/No tienes acceso/);
  p.email='vinelis.garcia@hbyalvarez.com';b.refresh();a.equal(ids.dispatchCountryTabs.hidden,false);
