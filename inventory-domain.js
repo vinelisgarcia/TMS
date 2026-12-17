@@ -225,5 +225,27 @@
     const different=rows.filter(row=>row.difference!==0),valued=different.filter(row=>row.impactDop!==null);
     return {ready:true,rows,issues:ct.asOf!==ad.asOf?['Las fechas de corte CT y AD no coinciden. Las diferencias pueden incluir movimientos entre ambas fechas.']:[],summary:{materials:rows.length,equal:rows.filter(row=>row.status==='equal').length,differences:different.length,onlyCT:rows.filter(row=>row.status==='only_ct').length,onlyAD:rows.filter(row=>row.status==='only_ad').length,unitConflicts:rows.filter(row=>row.status==='unit_conflict').length,unvalued:different.filter(row=>row.impactDop===null).length,valued:valued.length,grossImpactDop:Math.round(valued.reduce((sum,row)=>sum+row.impactDop,0)*100)/100,netImpactDop:Math.round(valued.reduce((sum,row)=>sum+row.signedImpactDop,0)*100)/100,ctQuantity:ct.totals.quantity,adQuantity:ad.totals.quantity,adValueDop:ad.totals.totalValueDop}};
   }
-  return {parseCsv,parseNumber,normalizeCode,normalizeUnit,detectLayout,consolidate,compare};
+  const cutDate=value=>{
+    if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+    const date=new Date(value+'T12:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+  };
+  const scopeList=values=>[...new Set((values||[]).map(value=>text(value).toUpperCase()).filter(Boolean))].sort();
+  function reconciliationPoint(ct,ad,current){
+    if(!ct?.valid||!ad?.valid||!cutDate(ct.asOf)||ct.asOf!==ad.asOf||!ct.semanticHash||!ad.semanticHash||!ct.materials?.length||!ad.materials?.length)return null;
+    const ctBasis=ct.quantityBasis||'quantity',adBasis=ad.quantityBasis||'quantity';
+    if(ctBasis!==adBasis)return null;
+    const result=current||compare(ct,ad);
+    if(!result.ready)return null;
+    const scope=JSON.stringify([ctBasis,scopeList(ct.materials.flatMap(row=>row.warehouses||[])),scopeList(ad.materials.flatMap(row=>row.warehouses||[])),scopeList(ad.stockTypes),[normalizeUnit(ct.unitDefault||'UND'),normalizeUnit(ad.unitDefault||'UND')]]);
+    return {date:ct.asOf,scope,ct:ct.semanticHash,ad:ad.semanticHash,materials:result.summary.materials,differences:result.rows.filter(row=>Number.isFinite(row.difference)&&row.difference!==0).length,unitConflicts:result.summary.unitConflicts};
+  }
+  function reconciliationHistory(points,point){
+    const heads=new Map();
+    for(const item of [...(Array.isArray(points)?points:[]),point]){
+      if(!item||!cutDate(item.date)||typeof item.scope!=='string'||!item.ct||!item.ad||![item.materials,item.differences,item.unitConflicts].every(n=>Number.isSafeInteger(n)&&n>=0)||item.differences+item.unitConflicts>item.materials)continue;
+      heads.set(item.scope+'|'+item.date,item);
+    }
+    return [...heads.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-120);
+  }
+  return {parseCsv,parseNumber,normalizeCode,normalizeUnit,detectLayout,consolidate,compare,reconciliationPoint,reconciliationHistory};
 });

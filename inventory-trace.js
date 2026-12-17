@@ -28,8 +28,7 @@
  }
  function mount(){
   const host=document.getElementById('inventoryMount');if(!host||!api()?.can('ver')){document.getElementById('inventoryTraceDialog')?.remove();document.getElementById('inventoryTraceActionDialog')?.remove();action=null;return;}
-  const data=api().getState(),s=T.summary(data);let section=document.getElementById('inventoryTraceOverview');if(!section){section=document.createElement('section');section.id='inventoryTraceOverview';section.className='card';(host.querySelector('.inv-grid')||host.querySelector('.inv-sources')).after(section);}
-  section.innerHTML=`<div class="inv-actions" style="justify-content:space-between"><div><h3>Movimientos y trazabilidad AD</h3><p class="inv-muted">${s.active} movimientos vigentes · ${s.pending} por verificar · ${s.verified} verificados por usuario</p></div><button class="btn btn-outline" data-trace="ledger">Ver movimientos e historial</button></div><small>Registra entradas o salidas desde Revisar en cada material. El historial se conserva al cargar nuevos inventarios.</small>`;refreshLedger();
+  document.getElementById('inventoryTraceOverview')?.remove();refreshLedger();
  }
  function refreshLedger(){
   const host=document.getElementById('inventoryTraceBody');if(!host)return;const data=api().getState(),analysis=T.analyze(data),search=filter.trim().toLowerCase(),matches=event=>!search||[event.code,event.description,event.point?.description].some(value=>String(value||'').toLowerCase().includes(search)),rows=analysis.movements.filter(matches),s=analysis.summary,summaries=s.materials.filter(matches),editable=api().can('editar');
