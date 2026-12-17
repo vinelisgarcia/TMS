@@ -6,6 +6,8 @@ const el=(tag,value,cls)=>{const a=document.createElement(tag);if(value!==undefi
 const titles=['País de despacho','Fecha de despacho','Cliente final','Dirección de entrega','Pedido','Línea','Material','Cantidad','Unidad','Entregado','Ruta','Camión','Viaje'];
 let active='JM', pending=null, selected=Object.fromEntries(Object.keys(D.countries).map(k=>[k,D.monday(D.today(D.countries[k].tz))]));
 let rows=[], revision=null, busy=false, writing=false, parsing=false, lastControlDate=null;
+const W=window.JamaicaStopWorkflow;
+let transitIndex=new Map(),transitStatus='loading',transitAttempt=0,detailGroup=null,dragKey=null,visibleGroups=new Map();
 function api(){return window.parent!==window?window.parent.TMSJamaicaDispatch:null}
 const readOnly=()=>api()?.readOnly?.(window)===true;
 window.TMSDispatchHasDraft=()=>!readOnly()&&(writing||parsing||!$('review').hidden||($('detail').open&&!$('edit-line').hidden));
@@ -22,7 +24,7 @@ async function refreshRemote(){
    const result=await api().read(window);
    if(!Number.isSafeInteger(result?.revision)||!Array.isArray(result?.rows))throw Error('No se recibió un calendario válido.');
    rows=result.rows;revision=result.revision;lastControlDate=result.controlDate||null;pending=null;$('review').hidden=true;
-   words($('message'),'');render();
+   words($('message'),'');render();void refreshTransit();
  }catch(err){revision=null;pending=null;$('review').hidden=true;words($('message'),err?.message||'No se pudo cargar Jamaica.');}
  finally{busy=false;$('file').disabled=revision===null;$('reload-jm').disabled=false;}
 }
@@ -39,7 +41,7 @@ $('reload-jm').onclick=()=>{
 };
 function groupRows(source){
  const map=new Map();
- for(const r of source){const key=JSON.stringify([r.date,r.route,r.truck,r.trip,r.customerId||r.customer,r.address]);if(!map.has(key))map.set(key,{date:r.date,route:r.route,truck:r.truck,trip:r.trip,customer:r.customer,address:r.address,lines:[]});map.get(key).lines.push(r)}
+ for(const r of source){const key=JSON.stringify([r.date,r.route,r.truck,r.trip,r.customerId||r.customer,r.address]);if(!map.has(key))map.set(key,{key,date:r.date,route:r.route,truck:r.truck,trip:r.trip,customer:r.customer,address:r.address,lines:[]});map.get(key).lines.push(r)}
  return [...map.values()].sort((a,b)=>a.customer.localeCompare(b.customer,'es'));
 }
 function groupStatus(g){
@@ -58,42 +60,109 @@ function table(cols,data){
 }
 function qtyLabel(n,unit){return unit?fmt.format(n)+' '+unit:fmt.format(n)+' (unidad no informada)'}
 function qtyOrUnknown(n,unit){return n==null?'Sin confirmar':qtyLabel(n,unit)}
-function open(g){
+async function readTransit(){
+ const host=window.parent, bridge=api();
+ if(bridge?.readTransit)return bridge.readTransit(window);
+ if(host===window)throw Error('Tránsito no disponible');
+ const transit=host.TMSJamaicaTransit;
+ const allowed=()=>host.document.getElementById('jmDispatchFrame')?.contentWindow===window &&
+   host.TMSCountryContext?.get?.()==='JM' && transit?.allowed?.() &&
+   host.TMSAuditCore?.hasPermission?.('materialesTransito','ver');
+ if(!allowed())throw Error('Tránsito no disponible');
+ const result=await transit.load();
+ if(!allowed())throw Error('Tránsito no disponible');
+ return result;
+}
+async function refreshTransit(){
+ const token=++transitAttempt;
+ transitIndex=new Map();transitStatus='loading';renderTransitDetail();renderTransitBadges();
+ try{
+   const result=await readTransit();
+   if(token!==transitAttempt)return;
+   if(!Number.isSafeInteger(result?.revision)||!Array.isArray(result?.rows))throw Error('Tránsito no disponible');
+   transitIndex=W.matchIndex(result.rows);transitStatus='ready';
+ }catch(_){if(token!==transitAttempt)return;transitStatus='unavailable';}
+ renderTransitDetail();renderTransitBadges();
+}
+function transitLabel(g){
+ if(transitStatus==='loading')return 'Consultando tránsito…';
+ if(transitStatus!=='ready')return 'Tránsito no disponible';
+ const n=new Set(W.inspect(g,transitIndex).map(item=>item.material)).size;
+ return n?`${n} ${n===1?'referencia':'referencias'} con coincidencias en tránsito`:'Sin coincidencias en tránsito';
+}
+function renderTransitBadges(){
+ document.querySelectorAll('[data-transit-key]').forEach(b=>{const group=visibleGroups.get(b.dataset.transitKey);if(group)words(b,transitLabel(group));});
+}
+function renderTransitDetail(){
+ const area=$('stop-transit');if(!area||!$('detail').open||!detailGroup)return;
+ const matches=transitStatus==='ready'?W.inspect(detailGroup,transitIndex):[];
+ area.replaceChildren(el('h3','Materiales en tránsito'),el('p',transitLabel(detailGroup),'note'));
+ if(matches.length)area.append(table(['Material','Factura','ETA','Asignación','Unidad'],matches.map(item=>[item.material,item.invoice||'Sin factura',item.eta||'Sin ETA',item.scope,item.unit])),el('p','Coincidencias informativas. No son existencias disponibles ni reservadas.','note'));
+}
+function open(g,prefill=null){
+ detailGroup=g;
  words($('detail-kicker'),D.countries[active].name+' · '+(g.date?display(g.date,{weekday:'long',day:'numeric',month:'long'}):'Por programar'));
  words($('detail-title'),g.customer);
  $('edit-line').replaceChildren();$('edit-line').hidden=true;
- $('detail-data').replaceChildren(el('p',g.address||'Dirección no informada'),el('p',[g.route||'Ruta por asignar',g.truck,g.trip&&'Viaje '+g.trip].filter(Boolean).join(' · ')),pill(groupStatus(g)),table(['Pedido / línea','Material','Previsto','Entregado acumulado según SAP','Pendiente anterior','Pendiente actual','Fecha de control','Envío planificado'],g.lines.map(r=>[
+ const box=$('detail-data'),actions=el('div',undefined,'stop-actions'),reportArea=el('section',undefined,'jm-report-inline');reportArea.hidden=true;
+ if(!readOnly()&&W.canMove(g)){
+   const move=el('button',g.date?'Mover ficha':'Programar ficha','primary');move.type='button';move.onclick=()=>editStop(g);actions.append(move);
+ }else if(!readOnly())actions.append(el('small','Esta ficha tiene control o evidencia de entrega y no se puede mover completa.','note'));
+ if(window.JamaicaStopReport){
+ const report=el('button','Reporte ejecutivo','outline');report.type='button';report.onclick=()=>{
+  try{const stopReport=window.JamaicaStopReport.build(g,{transit:transitStatus==='ready'?W.inspect(g,transitIndex):[],transitStatus:transitLabel(g),status:groupStatus(g)});const printButton=el('button','Imprimir / Guardar PDF','outline');printButton.type='button';printButton.onclick=()=>{try{window.JamaicaStopReport.print(stopReport);}catch(error){words($('stop-report-message'),error.message||'No se pudo imprimir.');}};reportArea.replaceChildren(printButton);const contents=el('div');contents.innerHTML=window.JamaicaStopReport.render(stopReport);reportArea.append(contents);reportArea.hidden=false;reportArea.scrollIntoView({block:'start'});}
+  catch(error){words($('stop-report-message'),error.message||'No se pudo abrir el reporte.');}
+ };actions.append(report);
+ }
+ const note=el('p');note.id='stop-report-message';note.setAttribute('role','status');
+ const transit=el('section',undefined,'stop-transit');transit.id='stop-transit';
+ box.replaceChildren(el('p',g.address||'Dirección no informada'),el('p',[g.route||'Ruta por asignar',g.truck,g.trip&&'Viaje '+g.trip].filter(Boolean).join(' · ')),pill(groupStatus(g)),actions,note,reportArea,transit,el('h3','Detalle del despacho'),table(['Pedido / línea','Material','Previsto','Entregado acumulado según SAP','Pendiente anterior','Pendiente actual','Fecha de control','Envío planificado'],g.lines.map(r=>[
    r.order+' / '+r.line,r.material,qtyLabel(r.quantity,r.unit),qtyOrUnknown(r.delivered,r.unit),
    qtyOrUnknown(r.previousPending,r.unit),qtyOrUnknown(C.pending(r),r.unit),r.controlDate||'Sin control',r.shipDate||'No informado'
  ])));
- if(!readOnly())for(const r of g.lines){
-   const b=el('button','Programar '+r.order+' / '+r.line+' · '+r.material,'outline');
-   b.addEventListener('click',()=>editLine(r));$('detail-data').append(b)
- }
- $('detail').showModal();
+ if(!$('detail').open)$('detail').showModal();
+ renderTransitDetail();
+ if(prefill&&W.canMove(g)&&!readOnly())editStop(g,prefill);
 }
-function editLine(r){
- if(readOnly())return;
+function editStop(g,prefill=''){
+ if(readOnly()||!W.canMove(g))return;
  const box=$('edit-line');box.hidden=false;
- const title=el('h3','Programar '+r.order+' / '+r.line+' · '+r.material);
+ const title=el('h3',`Programar ficha completa · ${g.lines.length} líneas`);
+ const caveat=!g.date&&g.lines.some(r=>r.delivered==null&&Number.isFinite(r.sourcePending)&&r.sourcePending<r.quantity)?el('p','El archivo indica un saldo pendiente menor que la cantidad pedida en algunas líneas. Se conserva el saldo sin dar por confirmada la entrega.','note'):null;
  const form=el('form');const schema=[['date','Fecha de entrega','date',10],['route','Ruta','text',80],['truck','Camión','text',32],['trip','Viaje','text',32]];
- const fields={};for(const [key,label,type,max] of schema){const l=el('label'),i=el('input');i.type=type;i.maxLength=max;i.value=r[key]||'';if(type==='date'){i.min='2020-01-01';i.max='2100-12-31';}l.append(el('span',label),i);form.append(l);fields[key]=i;}
- const save=el('button','Guardar programación','primary');save.type='submit';const msg=el('p');msg.setAttribute('role','status');form.append(save,msg);
+ const fields={};for(const [key,label,type,max] of schema){const l=el('label'),i=el('input');i.type=type;i.maxLength=max;i.value=key==='date'?(prefill||g.date||''):(g[key]||'');if(type==='date'){i.min='2020-01-01';i.max='2100-12-31';i.required=true;}l.append(el('span',label),i);form.append(l);fields[key]=i;}
+ const save=el('button','Confirmar programación','primary'),cancel=el('button','Cancelar','outline');save.type='submit';cancel.type='button';cancel.onclick=()=>{box.hidden=true;box.replaceChildren();$('detail').querySelector('.stop-actions button')?.focus();};const msg=el('p');msg.setAttribute('role','status');form.append(save,cancel,msg);
  form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{
-   const row=Object.fromEntries(Object.entries(fields).map(([k,i])=>[k,i.value.trim()]));
-   if(row.date&&!D.day(row.date))throw Error('Revisa la fecha de entrega.');
-   await writeRemote('schedule',[{country:'JM',warehouse:'JM500',customerId:r.customerId,order:r.order,line:r.line,material:r.material,...row}]);
-   $('detail').close();if(row.date)selected.JM=D.monday(row.date);await refreshRemote();
-   if(revision!==null)words($('message'),'Programación de Jamaica guardada.');
+   const values=Object.fromEntries(Object.entries(fields).map(([k,i])=>[k,i.value.trim()]));
+   if(!D.day(values.date))throw Error('Indica una fecha de entrega válida.');
+   if(Object.keys(values).every(key=>values[key]===(g[key]||'')))throw Error('La ficha ya está programada con esos datos.');
+   await writeRemote('schedule_stop',g.lines.map(r=>({country:'JM',warehouse:'JM500',customerId:r.customerId,order:r.order,line:r.line,material:r.material,...values})));
+   $('detail').close();selected.JM=D.monday(values.date);await refreshRemote();
+   if(revision!==null)words($('message'),`Ficha programada · ${g.lines.length} líneas.`);
  }catch(err){words(msg,err.message);save.disabled=false;}};
- box.replaceChildren(title,form);fields.date.focus();
+ box.replaceChildren(title,...(caveat?[caveat]:[]),form);fields[prefill?'route':'date'].focus();
+}
+function stopCard(g){
+ const b=el('button',undefined,'stop customer-stop');b.type='button';
+ const n=new Set(g.lines.map(r=>r.order)).size;
+ const t=el('small',transitLabel(g),'stop-transit-indicator');t.dataset.transitKey=g.key;
+ b.append(el('strong',g.customer),el('small',g.address||'Sin dirección registrada'),el('small',`${n} ${n===1?'pedido':'pedidos'} · ${g.lines.length} líneas`),t,pill(groupStatus(g)));
+ if(g.route||g.truck)b.append(el('small',[g.route,g.truck,g.trip&&'Viaje '+g.trip].filter(Boolean).join(' · ')));
+ b.onclick=()=>open(g);visibleGroups.set(g.key,g);
+ if(!readOnly()&&W.canMove(g)){
+   b.draggable=true;
+   b.addEventListener('dragstart',event=>{dragKey=g.key;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain','Ficha de Jamaica');});
+   b.addEventListener('dragend',()=>{dragKey=null;document.querySelectorAll('.drop-ready').forEach(node=>node.classList.remove('drop-ready'));});
+ }
+ return b;
 }
 function showUnscheduled(){
  const set=groupRows(rows.filter(r=>r.country===active&&!r.date));
  const box=$('unscheduled');box.hidden=!set.length;box.replaceChildren();
- if(set.length){const list=el('div',undefined,'unplanned-list');for(const g of set){const b=el('button',g.customer+' · '+g.lines.length+' línea(s)','outline');b.onclick=()=>open(g);list.append(b)}box.append(el('h3','Por programar · '+set.length),el('p','Pedidos sin fecha de entrega en el archivo.','note'),list)}
+ if(set.length){const list=el('div',undefined,'unplanned-list');for(const g of set)list.append(stopCard(g));box.append(el('h3','Por programar · '+set.length),el('p',readOnly()?'Fichas pendientes de programación.':'Arrastra una ficha al día de entrega o ábrela para programar.','note'),list);}
 }
 function render(){
+ visibleGroups=new Map();
  const c=D.countries[active],dates=Array.from({length:7},(_,i)=>D.shift(selected[active],i));const matches=rows.filter(r=>r.country===active&&dates.includes(r.date)),groups=groupRows(matches);
  for(const b of document.querySelectorAll('[data-country]'))b.setAttribute('aria-pressed',String(b.dataset.country===active));
  words($('tz'),c.name+' · Hora local de '+c.city);
@@ -104,7 +173,12 @@ function render(){
    const top=el('h3',undefined,'day-top'),time=el('time',display(date,{day:'2-digit',month:'2-digit'}));time.dateTime=date;
    top.append(el('span',display(date,{weekday:'short'})),time);const body=el('div',undefined,'day-body');
    if(!dayGroups.length)body.append(el('p','Sin despachos','muted'));
-   for(const g of dayGroups){const b=el('button',undefined,'stop');b.type='button';b.append(el('strong',g.customer),el('small',[g.route||'Ruta por asignar',g.truck].filter(Boolean).join(' · ')),pill(groupStatus(g)));b.onclick=()=>open(g);body.append(b)}
+   for(const g of dayGroups)body.append(stopCard(g));
+   if(!readOnly()){
+    card.addEventListener('dragover',event=>{if(!dragKey||!visibleGroups.has(dragKey))return;event.preventDefault();event.dataTransfer.dropEffect='move';card.classList.add('drop-ready');});
+    card.addEventListener('dragleave',event=>{if(!card.contains(event.relatedTarget))card.classList.remove('drop-ready');});
+    card.addEventListener('drop',event=>{card.classList.remove('drop-ready');const g=dragKey&&visibleGroups.get(dragKey);if(!g||!W.canMove(g))return;event.preventDefault();dragKey=null;open(g,date);});
+   }
    card.append(top,body);return card;
  }));
  showUnscheduled();
