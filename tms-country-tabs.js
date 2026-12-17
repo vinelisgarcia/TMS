@@ -24,7 +24,7 @@ function set(value){
   try {
     const url=new URL(location.href);
     const module=url.searchParams.get('modulo');
-    if(!module||module==='rutas'||module==='importaciones'||module==='comercial'){
+    if(!module||module==='rutas'||module==='importaciones'||module==='comercial'||module==='hoy'){
       url.searchParams.set('pais',next);
       history.replaceState(history.state,'',url);
     }

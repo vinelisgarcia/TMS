@@ -11,7 +11,7 @@ function fixture(initial, pilot=false){
     const listeners={};
     const classes=new Set();
     const node={style:{},dataset:{},classList:{add:s=>classes.add(s),remove:s=>classes.delete(s),toggle(s,value){if(value)classes.add(s);else classes.delete(s)},contains:s=>classes.has(s)},
-      setAttribute(){},appendChild(){},prepend(n){nodes[n.id]=n},insertBefore(n){nodes[n.id]=n},focus(){},getClientRects:()=>[{}],open:false,showModal(){this.open=true;},close(){this.open=false;},
+      setAttribute(){},replaceChildren(){this.innerHTML=""},appendChild(){},prepend(n){nodes[n.id]=n},insertBefore(n){nodes[n.id]=n},focus(){},getClientRects:()=>[{}],open:false,showModal(){this.open=true;},close(){this.open=false;},
       querySelector:()=>make(),querySelectorAll(selector){if(selector.includes('type="file"'))return [{files}];return []},addEventListener(n,fn){listeners[n]=fn},
     };
     return node
@@ -20,7 +20,7 @@ function fixture(initial, pilot=false){
   const homeSelector='.view.active';
   const document={getElementById:get,createElement:make,body:make(),
     querySelector(s){if(s===homeSelector) return active?{id:active}:null;return null},
-    querySelectorAll(){return []},addEventListener(n,fn){docEvents[n]=fn}
+    querySelectorAll(){return []},addEventListener(n,fn){(docEvents[n]??=[]).push(fn)}
   };
   const entries=[{url:location.href,state:null}]; let index=0;
   const history={get state(){return entries[index].state},replaceState(state,_,url=location.href){location.href=new URL(url,location.href);entries[index]={url:location.href,state}},
@@ -39,10 +39,10 @@ function fixture(initial, pilot=false){
   runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'..','tms-modules.js'),'utf8'),{URL,window,document,history,location,APP});
   winEvents.DOMContentLoaded();
   return {location,history,document,window,allowed,
-    selectCountry(value){docEvents.change({target:{id:'tmsOperationCountry',value}});},
+    selectCountry(value){(docEvents.click||[]).forEach(fn=>fn({target:{closest:(s)=>s.includes('[data-tms-market]')?{dataset:{tmsMarket:value}}:null}}));},
     get market(){return selection;},
     login(){APP.currentUserProfile.rol='Operador';for(const id of ['dashboard','calendario','inventario','importar','comercial'])allowed.add(id);if(pilot){allowed.add('materialesTransito'); if(location.searchParams.get('pais')==='JM')window.TMSCountryContext.set('JM');}winEvents['tms-permissions-changed']()},
-    click(id,metaKey=false){let prevented=false;docEvents.click({target:{closest:()=>({dataset:{tmsModule:id}})},button:0,metaKey,preventDefault(){prevented=true}});return prevented},
+    click(id,metaKey=false){let prevented=false;(docEvents.click||[]).forEach(fn=>fn({target:{closest:(s)=>s.includes('[data-tms-module]')?{dataset:{tmsModule:id}}:null},button:0,metaKey,preventDefault(){prevented=true}}));return prevented},
     setDirty(flag){dirty=flag}, setFile(file){files=[file]}, get alerts(){return alerts},get active(){return active}
   };
 }
@@ -50,7 +50,7 @@ const f=fixture('/?modulo=rutas&example=1');
 assert(f.document.body.classList.contains('module-home'));
 f.login();
 assert.equal(f.active,'dashboard');
-assert.doesNotMatch(f.document.getElementById("moduleHome").innerHTML, /Abrir en otra pestaña/); assert.match(f.document.getElementById("moduleHome").innerHTML, />Hoy</);
+assert.doesNotMatch(f.document.getElementById("moduleHome").innerHTML, /Abrir en otra pestaña/); assert.match(f.document.getElementById("tmsWorkspaceRail").innerHTML, />Hoy</);
 assert.doesNotMatch(f.document.getElementById('moduleHome').innerHTML,/data-tms-module="importaciones"/);
 f.window.cambiarVista('calendario');
 f.click(null); assert.equal(f.location.search,'?example=1');
@@ -71,7 +71,8 @@ console.log('Pass: permission-filtered landing + deep links, same-tab home, back
 
 const pilot=fixture('/',true);assert.doesNotMatch(pilot.document.getElementById('moduleHome').innerHTML||'', /País de operación/);
 pilot.login();assert.match(pilot.document.getElementById('moduleHome').innerHTML,/País de operación/);
-assert.match(pilot.document.getElementById('moduleHome').innerHTML,/Módulos generales/);
+assert.doesNotMatch(pilot.document.getElementById('moduleHome').innerHTML,/Módulos generales/);
+assert.match(pilot.document.getElementById('moduleHome').innerHTML,/>Inicio</);
 pilot.selectCountry('JM');assert.equal(pilot.market,'JM');assert.equal(pilot.location.searchParams.get('pais'),'JM');
 pilot.click('rutas');assert.equal(pilot.active,'calendario');assert.equal(pilot.location.searchParams.get('pais'),'JM');
 pilot.window.cambiarVista('dashboard');assert.equal(pilot.active,'calendario');
@@ -96,3 +97,20 @@ assert.equal(comercialDeep.active,'calendario');
 const comercialRestricted=fixture('/?modulo=comercial&pais=JM');comercialRestricted.allowed.add('comercial');comercialRestricted.login();
 assert.equal(comercialRestricted.active,'comercial');
 console.log('Pass: Hoy and native modified-click; Comercial RD table, Jamaica calendar only, deep-link and denied pilot.');
+
+const today=fixture('/',true);
+let mountCount=0, cleaned=0, actualMarket;
+today.window.TMSToday={mount(_,opts){actualMarket=opts.market;mountCount++},unmount(){cleaned++}};
+today.login();assert.equal(mountCount,0);
+today.click('hoy');assert.equal(today.location.searchParams.get('modulo'),'hoy');assert.equal(mountCount,1);assert.equal(actualMarket,'DO');
+today.selectCountry('JM');assert.equal(actualMarket,'JM');assert.equal(mountCount,2);assert.equal(cleaned,1);assert.equal(today.location.searchParams.get('pais'),'JM');
+today.click(null);assert.equal(cleaned,2);assert.equal(mountCount,2);
+today.history.go(-1);assert.equal(mountCount,3);assert.equal(actualMarket,'JM');
+console.log('Pass: distinct Hoy entry/mount and cleanup, country preference and history from Hoy.');
+const paths=fixture('/',true);
+paths.login();paths.allowed.add('prioridades');paths.window['noop']=null;
+paths.click('rutas');paths.window.cambiarVista('prioridades');assert.equal(paths.active,'prioridades');
+paths.click(null);paths.selectCountry('JM');paths.click('importaciones');assert.equal(paths.active,'materialesTransito');
+paths.setDirty(true);paths.click('hoy');assert.equal(paths.location.searchParams.get('modulo'),'importaciones');
+paths.setDirty(false);paths.click('hoy');assert.equal(paths.location.searchParams.get('modulo'),'hoy');
+console.log('Pass: Prioridades route remains available, Jamaica import remains country-scoped and draft guard protects transition to Hoy.');

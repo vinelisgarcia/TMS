@@ -65,3 +65,51 @@ body.module-home #mobileModuleNav{display:none!important}
 #moduleHome .module-country{margin:10px 0 0}
 #moduleHome .workspace-modules-heading{max-width:1150px;margin:0 auto .65rem;font-size:1rem;color:var(--shell-ink)}
 #moduleHome .module-today h2{margin:0 0 .55rem}
+
+/* Phase 4 shell: existing operational controls are not replaced. */
+body {--shell-paper:#fff;--shell-canvas:#f3f5fa;--shell-ink:#202a41;--shell-muted:#526078;--shell-edge:#dce2ef;--shell-accent:#3449a3;--shell-tint:#e9edfd;--shell-focus:#3449a3}
+body.theme-dark {--shell-paper:#1b2539;--shell-canvas:#111a2b;--shell-ink:#edf2ff;--shell-muted:#b4c0d7;--shell-edge:#394761;--shell-accent:#b5c3ff;--shell-tint:#283658;--shell-focus:#b5c3ff}
+body #sidebar .nav-btn::before,body #sidebar::before{content:none}
+#tmsWorkspaceRail{display:none}
+#moduleHome .module-country-options{display:flex;padding:3px;background:var(--shell-paper);border:1px solid var(--shell-edge);border-radius:11px}
+#moduleHome .module-country-options button{min-height:44px;min-width:0;padding:6px 12px;background:transparent;color:var(--shell-ink);border:0;border-radius:8px;font-weight:650}
+#moduleHome .module-country-options [aria-pressed=true]{background:var(--shell-accent);color:var(--shell-paper)}
+#moduleHome .today-actions{margin:16px auto 0;max-width:1150px}
+#moduleHome #tmsToday{max-width:1150px;margin-inline:auto}
+body #moduleHome .module-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+body #moduleHome .module-card-group{grid-column:auto;min-width:0}
+#moduleHome .module-card-group .module-card{grid-column:auto;min-height:104px}
+@media(max-width:600px){
+ body #moduleHome .module-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #moduleHome .module-country-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #moduleHome .module-country-options button{padding-inline:4px;white-space:normal}
+}
+@media(min-width:960px){
+ body #mainLayout,body.module-home #mainLayout{padding-bottom:0!important}
+ #tmsWorkspaceNav,body #mobileModuleNav{display:none!important}
+ body.module-home #sidebar,body #sidebar{display:flex!important;order:-1;width:196px;padding:12px 10px}
+ #tmsWorkspaceRail{display:grid;gap:3px}
+ #tmsWorkspaceRail .tms-workspace-link{min-height:44px;padding:7px 9px;display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--shell-muted);border-radius:8px;font-size:13px;font-weight:650}
+ #tmsWorkspaceRail .tms-workspace-link[aria-current=page],#tmsWorkspaceRail .tms-workspace-link:hover{background:var(--shell-tint);color:var(--shell-accent)}
+ #tmsWorkspaceRail svg{width:20px;height:20px;flex:none}
+ .tms-rail-label{border-top:1px solid var(--shell-edge);margin:10px 0 0;padding:12px 9px 0;color:var(--shell-muted);font-size:12px;font-weight:650}
+ body #sidebar .nav-btn{min-height:40px;padding:8px 9px;margin-inline-start:4px;font-size:13px}
+ body #moduleHome{padding-inline:clamp(16px,2.5vw,36px)}
+ body #moduleHome .module-cards{grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
+ body #moduleHome .module-card-group .module-card{padding-inline:4px;border-radius:12px}
+ body #moduleHome .module-card-body strong{font-size:clamp(11px,1.2vw,15px);overflow-wrap:normal}
+}
+@media(min-width:901px) and (max-width:959px){
+ body #sidebar{display:none!important}
+ body:not(.module-home) #mobileModuleNav{display:block}
+}
+@media(min-width:651px) and (max-width:959px){
+ #tmsWorkspaceNav details{display:block}
+ #tmsWorkspaceNav summary{cursor:pointer;list-style:none}
+ #tmsWorkspaceNav summary::-webkit-details-marker{display:none}
+ #tmsWorkspaceNav .tms-workspace-extra{position:absolute;inset:auto 7px calc(100% + 6px) auto;min-width:164px;padding:6px;border:1px solid var(--shell-edge);border-radius:12px;background:var(--shell-paper)}
+ #tmsWorkspaceNav .tms-workspace-extra .tms-workspace-link{flex-direction:row;justify-content:flex-start;gap:9px;padding:8px;min-height:44px}
+}
+@media print{#tmsWorkspaceNav,#tmsWorkspaceRail,body #sidebar{display:none!important}}
+#moduleHome #tmsToday > :is(p,ul){background:var(--shell-paper);border:1px solid var(--shell-edge);border-radius:12px;padding:12px 15px;margin-block:10px;color:var(--shell-ink)}
+#moduleHome #tmsToday > ul{padding-inline-start:34px}

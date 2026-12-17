@@ -17,5 +17,5 @@ test('Live workspaces expose Importaciones and both country switches while prese
  for(const id of ['dispatchCountryTabs','importsCountryTabs','calContainer','importacionesMount','jmDispatchFrame','jmImportsFrame']){
   a.equal(html.split('id="'+id+'"').length,2,id);
  }
- a.match(html,/tms-modules\.js\?v=phase1-refinamiento-v3/);
+ a.match(html,/tms-modules\.js\?v=20261216-inicio-hoy/);
 });

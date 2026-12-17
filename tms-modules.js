@@ -15,24 +15,25 @@
   const market = () => countryCore()?.allowed() && countryCore().get() === 'JM' ? 'JM' : 'DO';
   const isCountryModule = id => Object.hasOwn(jamaicaViews, id);
   const viewsFor = id => market() === 'JM' && isCountryModule(id) ? jamaicaViews[id] : (modules[id]?.views || []);
-  const moduleAvailable = id => viewsFor(id).some(canSee);
+  const moduleAvailable = id => id === 'hoy' || viewsFor(id).some(canSee);
+  const isLanding = id => !id || id === 'hoy';
   const countryInUrl = () => new URL(location.href).searchParams.get('pais') === 'JM' ? 'JM' : 'DO';
   const moduleFromUrl = () => {
     const key = new URL(location.href).searchParams.get('modulo');
-    return Object.hasOwn(modules, key) ? key : null;
+    return key === 'hoy' || Object.hasOwn(modules, key) ? key : null;
   };
   const moduleUrl = (id, selectedMarket = market()) => {
     const url = new URL(location.href);
     if (id) url.searchParams.set('modulo', id);
     else url.searchParams.delete('modulo');
-    if (selectedMarket === 'JM' && (!id || isCountryModule(id))) url.searchParams.set('pais', 'JM');
+    if (selectedMarket === 'JM' && (isLanding(id) || isCountryModule(id))) url.searchParams.set('pais', 'JM');
     else url.searchParams.delete('pais');
     return url.pathname + url.search + url.hash;
   };
   const navKey = 'tmsModulePosition';
   let current = moduleFromUrl(), position = 0, returning = false;
   let syncingCountry = false, bottomSignature = '';
-  let initialized = false, previousView = '', sapNavigate, homeSignature = '';
+  let initialized = false, previousView = '', sapNavigate, homeSignature = '', todayCleanup;
   const subviews = new Map();
   const activeView = () => document.querySelector('.view.active')?.id;
   function blocked() {
@@ -54,14 +55,14 @@
     initialized = false;
     update();
     window.TMSJamaicaDispatch?.refresh?.();
-    const focus = [...document.querySelectorAll('#tmsWorkspaceNav [aria-current="page"],#tmsWorkspaceNav summary.current-more')]
+    const focus = [...document.querySelectorAll('#tmsWorkspaceNav [aria-current="page"],#tmsWorkspaceNav summary.current-more,#tmsWorkspaceRail [aria-current="page"]')]
       .find(link => link.getClientRects().length);
     if (!document.getElementById('sapModuleDialog')?.open) focus?.focus();
   }
   function onPop(event) {
     const next = moduleFromUrl(), to = event.state?.[navKey];
     if (returning) { returning = false; return; }
-    const nextMarket = countryCore()?.allowed() ? (next && !isCountryModule(next) ? market() : countryInUrl()) : 'DO';
+    const nextMarket = countryCore()?.allowed() ? (!isLanding(next) && !isCountryModule(next) ? market() : countryInUrl()) : 'DO';
     if ((next !== current || nextMarket !== market()) && blocked() && Number.isInteger(to) && to !== position) {
       returning = true;
       history.go(position - to);
@@ -81,26 +82,47 @@
   function render() {
     const home = document.getElementById('moduleHome');
     if (!home) return;
+    const landing = current && APP.currentUserProfile?.rol === 'Sin perfil' && !moduleAvailable(current) ? null : current;
     const entries = Object.entries(modules).filter(([id]) => moduleAvailable(id));
-    const signature = [String(countryCore()?.allowed() === true), market(), ...entries.map(([id]) => moduleUrl(id))].join('|');
+    const signature = [landing, String(countryCore()?.allowed() === true), market(), ...entries.map(([id]) => moduleUrl(id))].join('|');
     if (signature === homeSignature) return;
     homeSignature = signature;
-    const focused = document.activeElement?.id === 'tmsOperationCountry';
+    const focused = document.activeElement?.dataset?.tmsMarket;
+    if (typeof todayCleanup === 'function') todayCleanup();
+    todayCleanup = undefined;
+    if (!isLanding(landing)) { home.replaceChildren(); return; }
     const selector = !countryCore()?.allowed() ? '' :
-      '<div class="module-country"><label for="tmsOperationCountry">País de operación</label><select id="tmsOperationCountry"><option value="DO">República Dominicana</option><option value="JM">Jamaica</option></select></div>';
-    const cards = collection => collection.map(([id,module]) => `<div class="module-card-group"><a class="module-card" href="?modulo=${id}" data-tms-module="${id}" aria-label="${module.title}"><span class="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${module.icon}</svg></span><span class="module-card-body"><strong>${module.label}</strong></span></a></div>`).join('');
-    const primary = selector ? entries.filter(([id]) => isCountryModule(id)) : entries;
-    const other = selector ? entries.filter(([id]) => !isCountryModule(id)) : [];
+      '<div class="module-country"><span id="tmsOperationCountryLabel">País de operación</span><div class="module-country-options" role="group" aria-labelledby="tmsOperationCountryLabel">' +
+      [['DO','República Dominicana'],['JM','Jamaica']].map(([code,label]) => '<button type="button" data-tms-market="'+code+'" aria-pressed="'+(market()===code)+'">'+label+'</button>').join('') + '</div></div>';
+    const title = '<div class="module-home-heading"><h1>' + (landing === 'hoy' ? 'Hoy' : 'Inicio') + '</h1>' + selector + '</div>';
+    if (landing === 'hoy') {
+      home.innerHTML = title + '<section id="tmsToday" aria-label="Operación de hoy"></section>';
+      const container = home.querySelector('#tmsToday');
+      if (window.TMSToday?.mount) { window.TMSToday.mount(container,{market:market()}); todayCleanup = () => window.TMSToday?.unmount?.(container); }
+      else container.textContent = 'No se pudo cargar la operación de hoy.';
+      const quick = (market() === 'JM'
+        ? [['rutas','calendario','Calendario'],['importaciones','materialesTransito','Materiales en tránsito']]
+        : [['rutas','calendario','Calendario'],['rutas','prioridades','Prioridades']])
+        .filter(([id,view]) => viewsFor(id).includes(view) && canSee(view));
+      if (quick.length) {
+        const actions = document.createElement('nav'); actions.className = 'module-today-links today-actions'; actions.setAttribute('aria-label','Accesos de hoy');
+        for (const [id,view,label] of quick) {
+          const link = document.createElement('a'); link.href = moduleUrl(id); link.dataset.tmsModule=id; link.dataset.tmsView=view; link.textContent = label; actions.appendChild(link);
+        }
+        home.appendChild(actions);
+      }
+      if (focused) home.querySelector('[data-tms-market="' + focused + '"]')?.focus();
+      return;
+    }
+    const cards = entries.map(([id,module]) => `<div class="module-card-group"><a class="module-card" href="?modulo=${id}" data-tms-module="${id}" aria-label="${module.title}"><span class="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${module.icon}</svg></span><span class="module-card-body"><strong>${module.label}</strong></span></a></div>`).join('');
     const dayLinks = (market() === 'JM'
-      ? [['rutas','calendario','Calendario de Jamaica'],['comercial','calendario','Pedidos de Jamaica'],['importaciones','materialesTransito','Materiales en tránsito · Jamaica']]
+      ? [['rutas','calendario','Calendario de Jamaica'],['importaciones','materialesTransito','Materiales en tránsito']]
       : [['rutas','calendario','Calendario de despacho'],['rutas','prioridades','Prioridades'],['rutas','solicitudesAlmacen','Solicitudes a almacén']])
       .filter(([id,view]) => viewsFor(id).includes(view) && canSee(view));
-    const today = dayLinks.length ? '<section class="module-today" aria-labelledby="moduleTodayTitle"><h2 id="moduleTodayTitle">Accesos rápidos</h2><div class="module-today-links">' +
+    const links = dayLinks.length ? '<section class="module-today" aria-labelledby="moduleTodayTitle"><h2 id="moduleTodayTitle">Accesos rápidos</h2><div class="module-today-links">' +
       dayLinks.map(([id,view,label]) => `<a href="?modulo=${id}" data-tms-module="${id}" data-tms-view="${view}">${label}</a>`).join('') + '</div></section>' : '';
-    home.innerHTML = '<div class="module-home-heading"><h1>Hoy</h1>' + selector + '</div>' + today + '<h2 class="workspace-modules-heading">Módulos</h2><div class="module-cards">' + cards(primary) + '</div>' +
-      (other.length ? '<section class="module-independent" aria-labelledby="moduleIndependentTitle"><h2 id="moduleIndependentTitle">Módulos generales</h2><div class="module-cards">' + cards(other) + '</div></section>' : '');
-    const select = home.querySelector('#tmsOperationCountry');
-    if (select) { select.value = market(); if (focused) select.focus(); }
+    home.innerHTML = title + links + '<h2 class="workspace-modules-heading">Módulos</h2><div class="module-cards">' + cards + '</div>';
+    if (focused) home.querySelector('[data-tms-market="' + focused + '"]')?.focus();
     home.querySelectorAll('[data-tms-module]').forEach(link => {
       link.href = moduleUrl(link.dataset.tmsModule);
     });
@@ -109,29 +131,32 @@
   function renderBottom() {
     const nav = document.getElementById('tmsWorkspaceNav');
     if (!nav) return;
-    const primary = [null,'rutas','inventarios','comercial'].filter(id => !id || moduleAvailable(id));
-    const extra = ['importaciones','facturacion','configuracion'].filter(moduleAvailable);
+    const primary = [null,'hoy','rutas','inventarios'].filter(id => !id || moduleAvailable(id));
+    const extra = ['importaciones','comercial','facturacion','configuracion'].filter(moduleAvailable);
     const signature = JSON.stringify([current,market(),primary,extra,...primary.concat(extra).map(id=>moduleUrl(id))]);
     if (signature === bottomSignature) return;
     bottomSignature = signature;
     const icon = path => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
-    const link = (id, css='') => `<a class="tms-workspace-link ${css}" href="?modulo=${id || ''}" data-tms-module="${id || ''}"${current===id?' aria-current="page"':''}>${icon(id ? modules[id].icon : '<path d="m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10"/>')}<span>${id ? modules[id].label : 'Hoy'}</span></a>`;
+    const link = id => `<a class="tms-workspace-link" href="?modulo=${id || ''}" data-tms-module="${id || ''}"${current===id?' aria-current="page"':''}>${icon(modules[id]?.icon || '<path d="m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10"/>')}<span>${id === 'hoy' ? 'Hoy' : modules[id]?.label || 'Inicio'}</span></a>`;
     nav.innerHTML = primary.map(id=>link(id)).join('') +
       (extra.length ? '<details class="tms-workspace-more"><summary class="tms-workspace-link' + (extra.includes(current) ? ' current-more' : '') + '">' +
         icon('<path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3"/>') + '<span>Más</span></summary><div class="tms-workspace-extra">' +
-        extra.map(id=>link(id)).join('') + '</div></details>' + extra.map(id=>link(id,'desktop-nav')).join('') : '');
-    nav.querySelectorAll('a[data-tms-module]').forEach(a => { a.href=moduleUrl(a.dataset.tmsModule || null); });
+        extra.map(id=>link(id)).join('') + '</div></details>' : '');
+    const rail = document.getElementById('tmsWorkspaceRail');
+    if (rail) rail.innerHTML = [null,'hoy',...Object.keys(modules)].filter(id=>!id || moduleAvailable(id)).map(id=>link(id)).join('') +
+      (!isLanding(current) ? '<p class="tms-rail-label">Funciones de '+modules[current].label+'</p>' : '');
+    for (const root of [nav,rail]) root?.querySelectorAll('a[data-tms-module]').forEach(a => { a.href=moduleUrl(a.dataset.tmsModule || null); });
   }
   function update() {
     if (syncingCountry || !window.TMSAuditCore || typeof APP === 'undefined' || !APP.currentUserProfile || document.getElementById('mainLayout').style.display === 'none') return;
     render();
     renderBottom();
-    document.body.classList.toggle('module-home', !current);
+    document.body.classList.toggle('module-home', isLanding(current));
     const back = document.getElementById('moduleBack');
     back.hidden = !current;
     back.href = moduleUrl(null);
     document.getElementById('mobileHomeLink').href = moduleUrl(null);
-    if (current) back.querySelector('span').textContent = modules[current].title;
+    if (!isLanding(current)) back.querySelector('span').textContent = modules[current].title;
     document.querySelectorAll('#sidebar .nav-btn').forEach(button => {
       const id = button.id.replace(/^nav-/, '');
       button.classList.toggle('module-outside', !window.TMSModuleContains(id));
@@ -155,7 +180,7 @@
       update(); return;
     }
     const view = activeView();
-    if (current && (!initialized || (view && (!viewsFor(current).includes(view) || !canSee(view))))) {
+    if (!isLanding(current) && (!initialized || (view && (!viewsFor(current).includes(view) || !canSee(view))))) {
       initialized = true;
       const remembered = subviews.get(market() + ':' + current);
       const first = remembered && viewsFor(current).includes(remembered) && canSee(remembered) ? remembered :
@@ -180,6 +205,16 @@
     if (dialog.open) dialog.close();
     if (previousView && previousView !== 'importar' && canSee(previousView)) window.cambiarVista(previousView, document.getElementById('nav-' + previousView));
   }
+  function goToModule(next, view) {
+    if (returning || (next && !moduleAvailable(next))) return;
+    if (view && (!viewsFor(next).includes(view) || !canSee(view))) return;
+    if (next === current && (!view || view === activeView())) return;
+    if (blocked()) { warnDraft(); return; }
+    if (view) subviews.set(market() + ':' + next, view);
+    if (next === current) { window.cambiarVista(view, document.getElementById('nav-' + view)); return; }
+    history.pushState({ ...history.state, [navKey]: ++position }, '', moduleUrl(next));
+    switchModule(next);
+  }
   window.addEventListener('DOMContentLoaded', () => {
     const main = document.getElementById('mainLayout');
     const home = document.createElement('main'); home.id = 'moduleHome'; main.prepend(home);
@@ -197,6 +232,8 @@
     });
     const mobileBack = document.createElement('a'); mobileBack.id = 'mobileHomeLink'; mobileBack.href = moduleUrl(null); mobileBack.textContent = '← Inicio'; main.insertBefore(mobileBack, document.getElementById('mobileModuleNav'));
     const back = document.createElement('a'); back.id = 'moduleBack'; back.href = moduleUrl(null); back.innerHTML = '← Inicio <span></span>'; document.getElementById('sidebar').prepend(back);
+    const rail = document.createElement('div'); rail.id = 'tmsWorkspaceRail'; rail.setAttribute('role','group'); rail.setAttribute('aria-label','Navegación principal');
+    document.getElementById('sidebar').prepend(rail);
     const dialog = document.createElement('dialog'); dialog.id = 'sapModuleDialog'; dialog.setAttribute('aria-labelledby','sapDialogTitle');
     dialog.innerHTML = '<header class="sap-dialog-header"><div class="sap-dialog-heading"><span class="sap-dialog-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m-4 4 4-4 4 4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><span class="sap-dialog-eyebrow">GESTIÓN DE RUTAS</span><h2 id="sapDialogTitle">Actualizar datos SAP</h2><p>Mantén la operación al día con tus últimos archivos.</p></div></div><button class="sap-dialog-close" type="button" aria-label="Cerrar">×</button></header><div class="sap-dialog-content"></div>';
     dialog.querySelector('.sap-dialog-content').appendChild(document.getElementById('importar')); document.body.appendChild(dialog);
@@ -218,21 +255,15 @@
       const link = event.target.closest?.('[data-tms-module],#moduleBack,#mobileHomeLink');
       if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      const next = link.dataset.tmsModule || null;
-      if (next === current || returning || (next && !moduleAvailable(next))) return;
-      if (blocked()) { warnDraft(); return; }
-      history.pushState({ ...history.state, [navKey]: ++position }, '', moduleUrl(next));
-      const view = link.dataset.tmsView;
-      if (view && viewsFor(next).includes(view) && canSee(view)) subviews.set(market() + ':' + next, view);
-      switchModule(next);
+      goToModule(link.dataset.tmsModule || null,link.dataset.tmsView);
     });
-    document.addEventListener('change', event => {
-      const select = event.target;
-      if (select.id !== 'tmsOperationCountry' || current || !countryCore()?.allowed()) return;
-      const next = select.value === 'JM' ? 'JM' : 'DO';
+    document.addEventListener('click', event => {
+      const control = event.target.closest?.('#moduleHome [data-tms-market]');
+      if (!control || !isLanding(current) || !countryCore()?.allowed()) return;
+      const next = control.dataset.tmsMarket === 'JM' ? 'JM' : 'DO';
       if (next === market()) return;
-      if (blocked()) { select.value = market(); warnDraft(); return; }
-      history.pushState({ ...history.state, [navKey]: ++position }, '', moduleUrl(null, next));
+      if (blocked()) { warnDraft(); return; }
+      history.pushState({ ...history.state, [navKey]: ++position }, '', moduleUrl(current, next));
       countryCore().set(next);
     });
     window.addEventListener('tms-country-context-changed', update);
