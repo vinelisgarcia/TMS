@@ -1,3 +1,184 @@
+(function(root){
+  'use strict';
+  const CURRENT_YEAR=new Date().getFullYear();
+  function stripAccents(value) {
+    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+
+  function normKey(value) {
+    return stripAccents(value).toLowerCase().replace(/[^a-z0-9]+/g, '');
+  }
+
+  function text(value) {
+    return String(value == null ? '' : value).trim();
+  }
+
+  function num(value) {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+    let raw = String(value ?? '').trim().replace(/[^0-9,.-]/g, '');
+    if (raw.includes(',') && raw.includes('.')) {
+      raw = raw.lastIndexOf(',') > raw.lastIndexOf('.') ? raw.replace(/\./g, '').replace(',', '.') : raw.replace(/,/g, '');
+    } else if (raw.includes(',')) {
+      raw = /^-?\d{1,3}(,\d{3})+$/.test(raw) ? raw.replace(/,/g, '') : raw.replace(',', '.');
+    }
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  function parseImportBulkDate(value) {
+    const raw = text(value).replace(/\.$/, '');
+    if (!raw || raw === '-') return '';
+    const slash = raw.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);
+    if (slash) {
+      const year = slash[3].length === 2 ? '20' + slash[3] : slash[3];
+      return `${year}-${String(slash[2]).padStart(2, '0')}-${String(slash[1]).padStart(2, '0')}`;
+    }
+    const monthMap = {
+      ene: 1, enero: 1, jan: 1,
+      feb: 2, febrero: 2,
+      mar: 3, marzo: 3,
+      abr: 4, abril: 4, apr: 4,
+      may: 5, mayo: 5,
+      jun: 6, junio: 6,
+      jul: 7, julio: 7,
+      ago: 8, agosto: 8, aug: 8,
+      sep: 9, sept: 9, septiembre: 9,
+      oct: 10, octubre: 10,
+      nov: 11, noviembre: 11,
+      dic: 12, diciembre: 12, dec: 12
+    };
+    const monthText = stripAccents(raw.toLowerCase()).match(/^(\d{1,2})\s*[-/ ]\s*([a-z]+)(?:\s*[-/ ]\s*(\d{2,4}))?$/);
+    if (monthText) {
+      const month = monthMap[monthText[2]];
+      if (!month) return raw;
+      const year = monthText[3] ? (monthText[3].length === 2 ? '20' + monthText[3] : monthText[3]) : String(CURRENT_YEAR);
+      return `${year}-${String(month).padStart(2, '0')}-${String(monthText[1]).padStart(2, '0')}`;
+    }
+    return raw;
+  }
+
+  function normalizeTransitMaterial(raw) {
+    const codigoMaterial = text(raw.codigoMaterial || raw.material || raw.articulo);
+    const cantidad = num(raw.cantidad);
+    if (!codigoMaterial || cantidad <= 0) return null;
+    const factura = text(raw.factura);
+    const eta = parseImportBulkDate(raw.eta);
+    const importMatch = null; // Factura y ETA se gestionan directamente en Materiales en tránsito.
+    return {
+      id: 'tm-' + (typeof crypto!=='undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)),
+      factura,
+      eta: eta || (importMatch && importMatch.eta) || '',
+      codigoMaterial,
+      descripcion: text(raw.descripcion),
+      cantidad,
+      cliente: text(raw.cliente),
+      importacionId: importMatch ? importMatch.id : '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function transitPackingHeader(matrix) {
+    const fields={code:['articulo','article','itemcode','referencia'],description:['nombre','descripcion','description'],quantity:['cantidad','quantity','qty'],box:['cajasid','boxid','packageid'],client:['cliente','customer']};
+    for(let row=0;row<Math.min(matrix.length,60);row++){
+      const labels=matrix[row].map(normKey),mapping={};
+      for(const [key,aliases] of Object.entries(fields)){
+        const index=labels.findIndex(label=>aliases.includes(label));
+        if(index>=0)mapping[key]=index;
+      }
+      if(['code','description','quantity','box'].every(key=>mapping[key]!==undefined))return {row,mapping};
+    }
+    return null;
+  }
+
+  function parseTransitPackingRows(matrix,header,defaults,source,XLSX) {
+    const preamble=matrix.slice(0,header.row);
+    const invoices=[...new Set(preamble.flat().flatMap(value=>text(value).toUpperCase().match(/\bESF\d+-\d+-\d{4}\b/g)||[]))];
+    if(invoices.length>1)throw Error('El packing list contiene más de una factura en el encabezado. Carga un archivo por factura.');
+    const manual=text(defaults.factura).toUpperCase(),invoice=invoices[0]||manual;
+    if(!invoice)throw Error('No encontré el número de factura en el packing list. Indícalo en el formulario.');
+    if(invoices.length&&manual&&normKey(manual)!==normKey(invoice))throw Error('La factura del formulario no coincide con la del packing list.');
+    const rawEtas=preamble.flatMap(row=>row.flatMap((val,index)=>['eta','llegadaestimada','estimatedarrival'].includes(normKey(val))&&text(row[index+1])?[row[index+1]]:[]));
+    const etas=[...new Set(rawEtas.map(value=>{
+      if(typeof value==='number'){
+        const d=XLSX.SSF.parse_date_code(value,{date1904:!!source.date1904});
+        if(!d)throw Error('La ETA del packing list no es válida.');
+        return `${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`;
+      }
+      return parseImportBulkDate(value);
+    }).filter(Boolean))];
+    if(etas.length>1)throw Error('El packing list contiene más de una ETA.');
+    const eta=etas[0]||parseImportBulkDate(defaults.eta)||'';
+    if(eta){const d=new Date(eta+'T12:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(eta)||!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==eta)throw Error('La ETA del packing list no es válida.');}
+    if(etas[0]&&defaults.eta&&parseImportBulkDate(defaults.eta)!==etas[0])throw Error('La ETA del formulario no coincide con la del packing list.');
+    const map=header.mapping,group=new Map(),countries=new Set();
+    let lines=0;
+    for(let i=header.row+1;i<matrix.length;i++){
+      const row=matrix[i]||[],get=key=>row[map[key]], raw=get('code'),code=text(raw),qty=get('quantity'),box=text(get('box')),description=text(get('description'));
+      if(/^(articulo|article|itemcode|referencia)$/.test(normKey(code))&&/^(cantidad|quantity|qty)$/.test(normKey(qty)))continue;
+      if(!code&&/^(?:(?:sub)?total(?:\s|$)|grand total(?:\s|$))/i.test(box||text(row.find(value=>text(value)))))continue;
+      if(!code&&!text(qty)&&!box&&(!description||/^incoterm\b/i.test(description)))continue;
+      const where=`Hoja ${source.sheet}, fila ${i+1}`;
+      if(!code || (typeof raw==='number'&&!Number.isSafeInteger(raw)))throw Error(`${where}: falta un código de artículo válido.`);
+      if(!text(qty)|| (typeof qty!=='number'&&!/^[+]?(?:\d+(?:[.,]\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:\.\d{3})+(?:,\d+)?)$/.test(text(qty))))throw Error(`${where}: falta una cantidad válida.`);
+      const value=num(qty);
+      if(!Number.isFinite(value)||value<=0||value>Number.MAX_SAFE_INTEGER)throw Error(`${where}: la cantidad debe ser mayor que cero.`);
+      // CLIENTE is the receiving Alvarez entity here, not the assigned final customer.
+      // PAIS is the item's origin, not the destination.
+      const company=normKey(get('client'));
+      if(company==='alvarezjamaica')countries.add('JM');
+      if(company==='alvarezdominicana')countries.add('DO');
+      const key=code.toUpperCase(),prior=group.get(key);
+      if(prior){prior.cantidad=Math.round((prior.cantidad+value)*1e10)/1e10;prior.packingList.lineas++;}
+      else{const material=normalizeTransitMaterial({factura:invoice,eta,codigoMaterial:code,descripcion:description,cantidad:value,cliente:defaults.cliente});material.packingList={lineas:1};group.set(key,material);}
+      lines++;
+    }
+    if(countries.size>1)throw Error('El packing list mezcla destinos de Jamaica y República Dominicana.');
+    const country=[...countries][0];
+    if(country && defaults.country && country!==defaults.country)throw Error(`Este packing list corresponde a ${country==='JM'?'Jamaica':'República Dominicana'}. Cambia de país antes de cargarlo.`);
+    if(!lines)throw Error('No encontré líneas de materiales en el packing list.');
+    return [...group.values()];
+  }
+
+  function checkTransitPackingOverlap(existing, incoming) {
+    const keys=new Map(existing.map(row=>[normKey(row.factura),{packing:false}]));
+    existing.forEach(row=>{if(row.packingList)keys.set(normKey(row.factura),{packing:true});});
+    for(const row of incoming){
+      const prior=keys.get(normKey(row.factura));
+      if(prior&&(row.packingList||prior.packing))throw Error(`La factura ${row.factura} ya está cargada. Revisa su ficha para no contar los materiales dos veces.`);
+    }
+  }
+
+  function transitPackingPrompt(rows,country) {
+    const count=rows.reduce((sum,row)=>sum+row.packingList.lineas,0),total=rows.reduce((sum,row)=>sum+row.cantidad,0);
+    return `Packing list · ${country}\nFactura: ${rows[0].factura}\n${count} líneas del archivo · ${rows.length} referencias · ${total.toLocaleString('es-DO')} unidades\nETA: ${rows[0].eta||'Sin ETA'}\n\n¿Confirmas la importación?`;
+  }
+  async function read(file,defaults,XLSX) {
+    if(!/\.(xlsx|xls|xml|csv)$/i.test(file.name||''))return null;
+    const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false,cellNF:true,raw:true});
+    const packings=[];
+    let entry=false;
+    for(const name of wb.SheetNames){
+      const sheet=wb.Sheets[name],matrix=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:true,range:0});
+      if(matrix.slice(0,60).some(row=>row.map(normKey).includes('codigoclientedelproducto')&&row.map(normKey).includes('cantidadsolicitada')))entry=true;
+      const header=transitPackingHeader(matrix);
+      if(!header)continue;
+      for(let row=header.row+1;row<matrix.length;row++){
+        const column=header.mapping.code,value=matrix[row]?.[column],cell=sheet[XLSX.utils.encode_cell({r:row,c:column})];
+        if(Number.isSafeInteger(value)&&/^0{2,}$/.test(cell?.z||''))matrix[row][column]=String(value).padStart(cell.z.length,'0');
+      }
+      packings.push({matrix,header,source:{sheet:name,date1904:wb.Workbook?.WBProps?.date1904}});
+    }
+    if(!packings.length)return null;
+    if(packings.length!==1||entry)throw Error('Carga un solo packing list por archivo, sin mezclarlo con planillas de entrada.');
+    const p=packings[0];return parseTransitPackingRows(p.matrix,p.header,defaults,p.source,XLSX);
+  }
+  const api=Object.freeze({read,checkOverlap:checkTransitPackingOverlap,prompt:transitPackingPrompt});
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  else root.TMSTransitPacking=api;
+})(globalThis);
+
+/* TMS audit interface */
 (function () {
   'use strict';
   const D = window.TMSDomain;
@@ -38,16 +219,59 @@
     const pending=jt().load();transitView();
     try{await pending;}catch(error){toast(error.message);}finally{transitView();}
   }
+  const packing=()=>window.TMSTransitPacking;
+  const transitDefaults=country=>Object.fromEntries([...Object.entries({factura:'transitFactura',eta:'transitEta',cliente:'transitCliente'}).map(([key,id])=>[key,document.getElementById(id).value.trim()]),['country',country]]);
+  async function readTransitFile(file,defaults){
+    // The original parser remains the source of truth for invoices and entry sheets.
+    const items=packing()?await packing().read(file,defaults,XLSX):null;
+    return items||core().parseTransitMaterialsFile(file,defaults);
+  }
+
+  let rdImportBusy=false;
+  async function importRd(){
+    if(market!=='DO'||countryCtx()?.get()==='JM'||!can('materialesTransito','importar')||rdImportBusy)return;
+    const file=document.getElementById('transitFile').files?.[0];
+    if(!file)return toast('Selecciona una factura, planilla o packing list.');
+    const defaults=transitDefaults('DO'),status=document.getElementById('transitStatus');
+    rdImportBusy=true;
+    if(status)status.textContent='Procesando archivo…';
+    try{
+      const rows=await readTransitFile(file,defaults);
+      if(!rows.length)throw Error('No encontré referencias y cantidades en el archivo.');
+      if(market!=='DO'||countryCtx()?.get()==='JM'||!can('materialesTransito','importar'))throw Error('Cambió el país o tu acceso. Selecciona el archivo de nuevo.');
+      const existing=transitRows();
+      packing()?.checkOverlap(existing,rows);
+      if(rows[0].packingList&&!confirm(packing().prompt(rows,'República Dominicana')))return;
+      const identity=core().transitMaterialIdentity,next=[...existing],indices=new Map();
+      next.forEach((row,i)=>{if(!indices.has(identity(row)))indices.set(identity(row),i);});
+      let created=0,updated=0;
+      for(const row of rows){
+        const key=identity(row),i=indices.get(key);
+        if(i!==undefined){const prior=next[i];next[i]={...prior,...row,id:prior.id||row.id,createdAt:prior.createdAt||row.createdAt};updated++;}
+        else {indices.set(key,next.length);next.push(row);created++;}
+      }
+      core().pushUndoState('importar materiales en tránsito');
+      APP.transitMaterials=next;
+      window.construirQueueSemana();
+      window.renderMaterialesTransito();
+      window.renderCalendario();
+      const missing=rows.filter(row=>!row.eta).length;
+      save(`${created} nuevas · ${updated} actualizadas${missing?' · '+missing+' sin ETA':''}.`);
+    }catch(error){if(status)status.textContent=error.message;toast(error.message);}
+    finally{rdImportBusy=false;if(status?.textContent==='Procesando archivo…')status.textContent='';}
+  }
+
   async function importJm(){
     if(!isJm()||!can('materialesTransito','importar')||!jt().snapshot()||jt().busy())return;
     const expected=revision(),file=document.getElementById('transitFile').files?.[0];
-    if(!file)return toast('Selecciona una factura o planilla para Jamaica.');
-    const defaults=Object.fromEntries(Object.entries({factura:'transitFactura',eta:'transitEta',cliente:'transitCliente'}).map(([key,id])=>[key,document.getElementById(id).value.trim()]));
+    if(!file)return toast('Selecciona una factura, planilla o packing list para Jamaica.');
+    const defaults=transitDefaults('JM');
     const status=document.getElementById('transitStatus');
     try{
-      const rows=await core().parseTransitMaterialsFile(file,defaults);
+      const rows=await readTransitFile(file,defaults);
       if(!rows.length||rows.some(row=>!row.factura))throw Error('Cada línea de Jamaica necesita factura, referencia y cantidad.');
       if(!isJm()||expected!==revision())throw Error('Cambió el país o la información de Jamaica. Selecciona el archivo nuevamente.');
+      packing()?.checkOverlap(transitRows(),rows);
       const identity=core().transitMaterialIdentity, merged=new Map(transitRows().map(r=>[identity(r),r])),seen=new Set();
       for(const row of rows){
         const key=identity(row),prior=merged.get(key);
@@ -57,7 +281,7 @@
         seen.add(key);
         merged.set(key,{...prior,...row,pais:'JM',id:prior?.id||row.id,createdAt:prior?.createdAt||row.createdAt});
       }
-      if(!confirm('¿Importar '+rows.length+' líneas en Jamaica? No se cambiarán las facturas de RD.'))return;
+      if(!confirm(rows[0].packingList?packing().prompt(rows,'Jamaica'):'¿Importar '+rows.length+' líneas en Jamaica? No se cambiarán las facturas de RD.'))return;
       await updateTransit([...merged.values()],rows.length+' líneas guardadas en Jamaica.',expected,'JM');
     }catch(error){if(status)status.textContent=error.message;toast(error.message);}
   }
@@ -103,12 +327,12 @@
       invoices.get(id).rows.push(row);
     });
     mount.innerHTML = switcher+`<div class="audit-module-head"><div><p class="audit-eyebrow">Disponibilidad futura</p><h2>Materiales en tránsito</h2><p>Facturas, referencias y llegada estimada en un solo lugar.</p></div><div class="audit-actions">${jm?'<button type="button" class="btn btn-outline" data-audit="reload-jm-transit">Actualizar Jamaica</button>':''}<button class="btn btn-outline" ${jm?'data-audit="export-jm-transit"':'onclick="exportarMaterialesTransitoExcel()"'}>Exportar Excel</button></div></div>
-      ${can('materialesTransito') || can('materialesTransito','importar') ? `<section class="card"><div class="card-title">Importar factura o planilla</div><div class="audit-form-grid">
+      ${can('materialesTransito') || can('materialesTransito','importar') ? `<section class="card"><div class="card-title">Importar materiales en tránsito</div><div class="audit-form-grid">
       <label>Factura<input id="transitFactura" placeholder="Si el archivo no la incluye" class="form-control"></label>
       <label>Llegada estimada<input id="transitEta" type="date" class="form-control"></label>
       <label>Cliente asignado, si aplica<input id="transitCliente" placeholder="Código o nombre exacto" class="form-control"></label>
-      <label>Factura o planilla de entrada<input id="transitFile" type="file" accept=".xlsx,.xls,.xml,.csv,.txt,.pdf" class="form-control"></label></div>
-      <p class="audit-caption">La planilla lee sus facturas del Excel. Indica aquí la ETA si el archivo no la incluye.</p><div class="audit-actions"><button class="btn btn-primary" ${jm?'data-audit="import-jm-transit"':'onclick="importarMaterialesTransito()"'}>Importar materiales</button><span id="transitStatus" role="status"></span></div></section>` : ''}
+      <label>Factura, planilla o packing list<input id="transitFile" type="file" accept=".xlsx,.xls,.xml,.csv,.txt,.pdf" class="form-control"></label></div>
+      <p class="audit-caption">Para packing list, usa Excel. Se lee la factura y la ETA cuando figuran en el archivo; si falta la ETA, puedes indicarla aquí.</p><div class="audit-actions"><button class="btn btn-primary" ${jm?'data-audit="import-jm-transit"':'onclick="importarMaterialesTransito()"'}>Importar materiales</button><span id="transitStatus" role="status"></span></div></section>` : ''}
       <div class="audit-stat-grid"><article><span>Facturas en tránsito</span><strong>${new Set(all.filter(D.activeTransit).map(D.invoiceKey).filter(Boolean)).size}</strong></article><article><span>Referencias en tránsito</span><strong>${new Set(all.filter(D.activeTransit).map(row=>D.key(row.codigoMaterial))).size}</strong></article><article><span>Recibidas · pendientes de contabilizar</span><strong>${new Set(all.filter(row=>D.transitState(row)==='received').map(D.invoiceKey).filter(Boolean)).size}</strong></article><article><span>Facturas contabilizadas</span><strong>${new Set(all.filter(row=>D.transitState(row)==='accounted').map(D.invoiceKey).filter(Boolean)).size}</strong></article></div>
       <div class="audit-toolbar"><div class="audit-tabs"><button data-audit="transit-tab" data-value="active" aria-pressed="${tab==='active'}">En tránsito</button><button data-audit="transit-tab" data-value="received" aria-pressed="${received}">Recibido</button><button data-audit="transit-tab" data-value="accounted" aria-pressed="${accounted}">Contabilizado</button></div><label class="audit-search">Buscar<input id="auditTransitSearch" type="search" value="${escape(query)}" placeholder="Factura, referencia o cliente"></label></div>
       <div class="audit-invoices">${[...invoices.entries()].map(([id, group]) => {
@@ -122,6 +346,7 @@
       }).join('') || `<div class="audit-empty">${accounted ? 'Todavía no hay facturas contabilizadas.' : received ? 'Todavía no hay facturas recibidas pendientes de contabilizar.' : 'No hay facturas activas para esta búsqueda.'}</div>`}</div>`;
   }
   window.renderMaterialesTransito = transitView;
+  window.importarMaterialesTransito = importRd;
 
   function openInvoiceEtaEditor(invoice, restoredValue) {
     if(!editTransit())return toast('Tu perfil no puede editar la ETA.');
