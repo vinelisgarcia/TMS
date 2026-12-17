@@ -4,6 +4,8 @@
   else root.TMSSessionSync = api;
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
+  // Temporary startup grace for the main TMS shell; never changes writes or module-specific sync.
+  const shellStartupGrace = typeof document !== 'undefined' && document.currentScript?.dataset.tmsStartupGrace === 'true';
   const clone = value => JSON.parse(JSON.stringify(value));
   function stable(value) {
     if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
@@ -227,7 +229,8 @@
           if (token !== lifecycle || stopped) return;
           if (cached?.revision === null || cached?.revision === undefined || !cached?.tables || !Object.keys(cached.tables).length || !Object.values(cached.tables).every(Array.isArray) || !Number.isSafeInteger(Number(cached.revision))) cached = null;
         }
-        const response = await rpc(getSnapshotRpc, {p_known_revision:cached ? Number(cached.revision) : null}, options.startTimeoutMs || 8000);
+        const grace = shellStartupGrace && !namespace && getSnapshotRpc === 'tms_get_snapshot';
+        const response = await rpc(grace ? 'tms_get_initial_snapshot' : getSnapshotRpc, {p_known_revision:cached ? Number(cached.revision) : null}, options.startTimeoutMs || (grace ? 56000 : 8000));
         if (token !== lifecycle || stopped) return;
         const snapshot = response?.unchanged && cached && Number(response.revision)===Number(cached.revision) ? cached : response;
         if (!snapshot?.tables) throw new Error('No se recibió una versión compartida completa. Reintenta la carga.');
