@@ -1,0 +1,12 @@
+.tms-charge-audit{overflow:hidden;display:grid;gap:12px}
+.tms-charge-audit .card-title{margin:0;font-size:1.05rem;letter-spacing:0}
+.tms-charge-subtitle{color:var(--muted,#526379);margin:0;font-size:.83rem;line-height:1.5;overflow-wrap:anywhere}
+.tms-charge-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.tms-charge-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tms-charge-summary>div{border:1px solid var(--border,#d9e2ec);border-radius:8px;padding:10px;display:grid;gap:4px}
+.tms-charge-summary strong{font-variant-numeric:tabular-nums;font-size:1.2rem}
+.tms-charge-summary span{color:var(--muted,#526379);font-size:.80rem}
+.tms-charge-table{overflow:auto;max-inline-size:100%}
+.tms-charge-table table{min-width:980px}
+.tms-charge-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:460px){.tms-charge-summary>div{padding:6px}.tms-charge-summary span{font-size:.75rem}}
