@@ -3,5 +3,10 @@
 @media(max-width:620px){.tms-il{padding:12px}.tms-il .il-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.tms-il .il-header-actions{justify-content:flex-start;margin-inline-start:0}.tms-il .il-actions button{min-height:42px}}
 @media print{body.tms-il-printing>*:not(.tms-il-print){display:none!important}body.tms-il-printing .tms-il-print{display:block!important;color:#16213b;background:white;font:11pt system-ui;padding:14px}body.tms-il-printing .tms-il-print button{display:none}}
 
-.tms-il .il-heading{gap:8px 14px}.tms-il .il-heading h2{min-width:0}.tms-il .il-filters :is(input,select,button){box-sizing:border-box;min-height:39px}.tms-il .il-filters label{max-width:100%}.tms-il .il-filters button{margin-block-end:0}
+.tms-il .il-heading{gap:8px 14px}.tms-il .il-heading h2{min-width:0}.tms-il .il-filters{--il-filter-height:44px}
+.tms-il .il-filters :is(input,select,button){box-sizing:border-box;height:var(--il-filter-height);min-height:var(--il-filter-height);margin:0}
+.tms-il .il-filters label{max-width:100%;line-height:1.25}
+.tms-il .il-filters label:has(>select){position:relative}
+.tms-il .il-filters label:has(>select)::after{content:"";position:absolute;inset-inline-end:12px;bottom:calc(var(--il-filter-height)/2 - 2px);width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none}
+.tms-il .il-filters select{-webkit-appearance:none;appearance:none;padding-inline-end:28px;min-width:100%;}.tms-il .il-filters button{margin-block-end:0}
 @media(max-width:380px){.tms-il .il-filters label:has(input[type=date]){min-width:8rem;flex:1 1 8rem}.tms-il .il-filters input[type=date]{max-width:100%}}
