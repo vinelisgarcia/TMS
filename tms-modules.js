@@ -118,7 +118,7 @@
     if (!home) return;
     const landing = current && APP.currentUserProfile?.rol === 'Sin perfil' && !moduleAvailable(current) ? null : current;
     const entries = Object.entries(modules).filter(([id]) => moduleAvailable(id));
-    const signature = [landing, String(countryCore()?.allowed() === true), market(), ...(landing === 'hoy' ? ['calendario','prioridades','materialesTransito'].map(canSee) : []), ...entries.map(([id]) => moduleUrl(id))].join('|');
+    const signature = [landing, String(countryCore()?.allowed() === true), market(), ...(landing === 'hoy' ? ['calendario','prioridades','materialesTransito','dashboard','inventario','showroom'].map(canSee) : []), ...entries.map(([id]) => moduleUrl(id))].join('|');
     if (signature === homeSignature) return;
     homeSignature = signature;
     const focused = document.activeElement?.dataset?.tmsMarket;
@@ -133,34 +133,44 @@
       home.innerHTML = '<header class="module-home-heading hoy-heading"><h1>Hoy</h1><div class="hoy-context">' + selector
         + '<time id="tmsTodayDate"></time></div></header>'
         + '<div class="hoy-cards">'
-        + '<section class="hoy-card" aria-labelledby="hoyTasksHeading"><h2 id="hoyTasksHeading">Tareas para hoy</h2><p id="hoyTaskHint">No hay una lista de tareas disponible para este país y perfil.</p><div id="hoyTaskLinks"></div></section>'
-        + '<section class="hoy-card" aria-labelledby="hoyBalancesHeading"><h2 id="hoyBalancesHeading">Clientes con montos pendientes</h2><p>Montos no disponibles</p></section>'
-        + '<section class="hoy-card" aria-labelledby="hoyProgressHeading"><h2 id="hoyProgressHeading">En proceso</h2><div id="tmsTodayProgress"><p>Estado de entregas no disponible.</p></div></section>'
+        + '<section class="hoy-card" aria-labelledby="hoyTasksHeading"><h2 id="hoyTasksHeading">Tareas para hoy</h2><div id="hoyTaskList" aria-live="polite"><p>Consultando prioridades…</p></div><div id="hoyTaskLinks"></div></section>'
+        + '<section class="hoy-card" aria-labelledby="hoyBalancesHeading"><h2 id="hoyBalancesHeading">Top 10 · Pendiente de despacho</h2><div id="tmsHoyAmounts" aria-live="polite"><p>Consultando montos…</p></div></section>'
+        + '<section class="hoy-card" aria-labelledby="hoyInventoryHeading"><h2 id="hoyInventoryHeading">Diferencias de inventario</h2><div id="hoyInventorySummary" aria-live="polite"><p>Consultando diferencias…</p></div><div id="hoyInventoryLinks"></div></section>'
         + '</div>'
         + '<section class="hoy-card hoy-dispatch" aria-labelledby="hoyDispatchHeading"><div class="hoy-dispatch-heading"><h2 id="hoyDispatchHeading">Despachos de hoy</h2><div id="hoyDispatchLinks"></div></div><div id="tmsToday" aria-live="polite">Consultando los despachos…</div></section>';
       const container = home.querySelector('#tmsToday');
       if (window.TMSToday?.mount) {
         window.TMSToday.mount(container,{
           market:market(),
-          dateNode:home.querySelector('#tmsTodayDate'),
-          progressNode:home.querySelector('#tmsTodayProgress')
+          dateNode:home.querySelector('#tmsTodayDate')
         });
         todayCleanup = () => window.TMSToday?.unmount?.(container);
       } else container.textContent = 'No se pudo cargar la operación de hoy.';
       const quick = (market() === 'JM'
         ? [['rutas','calendario','Ver calendario','hoyDispatchLinks'],['importaciones','materialesTransito','Materiales en tránsito','hoyTaskLinks']]
-        : [['rutas','calendario','Ver calendario','hoyDispatchLinks'],['rutas','prioridades','Ver prioridades','hoyTaskLinks']])
+        : [['rutas','calendario','Ver calendario','hoyDispatchLinks'],['rutas','prioridades','Ver prioridades','hoyTaskLinks'],
+          ...(canSee('inventario')||canSee('showroom')?[['inventarios',canSee('inventario')?'inventario':'showroom','Ver inventarios','hoyInventoryLinks']]:[])])
         .filter(([id,view]) => viewsFor(id).includes(view) && canSee(view));
       for (const [id,view,label,target] of quick) {
         const link = document.createElement('a'); link.href = moduleUrl(id); link.dataset.tmsModule=id; link.dataset.tmsView=view; link.textContent = label;
         home.querySelector('#' + target).appendChild(link);
-        if (target === 'hoyTaskLinks') home.querySelector('#hoyTaskHint').textContent = view === 'prioridades'
-          ? 'Revisa las prioridades y los pendientes del día.' : 'Revisa los materiales en tránsito para tus despachos.';
+      }
+      const widgets = [
+        ['#hoyTaskList',window.TMSHoyPriorities],
+        ['#tmsHoyAmounts',window.TMSHoyAmounts],
+        ['#hoyInventorySummary',window.TMSHoyInventory]
+      ].map(([selector,widget])=>[home.querySelector(selector),widget]);
+      for(const [node,widget] of widgets){
+        if(!widget?.mount){node.textContent='No se pudo cargar este resumen.';continue;}
+        try{widget.mount(node,{market:market()});}catch(_){node.textContent='No se pudo cargar este resumen.';}
       }
       const log = document.createElement('div'); log.id='tmsIncidentLogMount'; home.appendChild(log);
       window.TMSIncidentLog?.mount(log,{market:market()});
       const cleanToday = todayCleanup;
-      todayCleanup = () => { window.TMSIncidentLog?.unmount(log); cleanToday?.(); };
+      todayCleanup = () => {
+        for(const [node,widget] of widgets)widget?.unmount?.(node);
+        window.TMSIncidentLog?.unmount(log);cleanToday?.();
+      };
       if (focused) home.querySelector('[data-tms-market="' + focused + '"]')?.focus();
       return;
     }

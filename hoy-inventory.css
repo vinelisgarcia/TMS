@@ -1,0 +1,9 @@
+#hoyInventorySummary{display:grid;gap:12px;align-content:start}
+#hoyInventorySummary .hoy-inventory-row{display:grid;gap:5px;min-width:0}
+#hoyInventorySummary .hoy-inventory-label{display:flex;gap:5px 12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap;font-size:.88rem}
+#hoyInventorySummary .hoy-inventory-label span{color:var(--muted);font-variant-numeric:tabular-nums}
+#hoyInventorySummary small{color:var(--muted);line-height:1.4}
+#hoyInventorySummary .hoy-inventory-track{overflow:hidden;display:block;height:8px;border-radius:99px;background:var(--border,#e3e8f1)}
+#hoyInventorySummary .hoy-inventory-track span{display:block;height:100%;background:#2b8b83;border-radius:inherit}
+#hoyInventorySummary .hoy-inventory-row:nth-child(2) .hoy-inventory-track span{background:#596ac2}
+#hoyInventoryLinks{margin-top:12px}

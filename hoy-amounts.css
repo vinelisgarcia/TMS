@@ -1,0 +1,17 @@
+body.module-hoy .hoy-amounts { container-type:inline-size; min-width:0; }
+body.module-hoy .hoy-amounts-ranking { list-style:none; margin:0; padding:0; display:grid; gap:0 8px; }
+body.module-hoy .hoy-card .hoy-amounts-row {
+  display:grid; grid-template-columns:1.25em minmax(0,1fr) auto;
+  align-items:baseline; gap:4px; padding-block:3px;
+  border-bottom:1px solid var(--shell-edge);
+  margin:0; font-size:.76rem; line-height:1.28; font-variant-numeric:tabular-nums;
+}
+body.module-hoy .hoy-amounts-place { color:var(--shell-muted); }
+body.module-hoy .hoy-amounts-name { min-width:0; overflow-wrap:anywhere; }
+body.module-hoy .hoy-amounts-value { white-space:nowrap; }
+body.module-hoy .hoy-card .hoy-amounts-source { color:var(--shell-muted); font-size:.74rem; margin:6px 0 0; }
+@container (min-width:310px) {
+  body.module-hoy .hoy-amounts-split {
+    grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(5,auto); grid-auto-flow:column;
+  }
+}

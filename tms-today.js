@@ -20,6 +20,28 @@
     return [...groups.values()];
   };
   const numeric = value => typeof value==='number' && Number.isFinite(value);
+  const collator = new Intl.Collator('es-DO',{numeric:true,sensitivity:'base'});
+  const trim = value => String(value ?? '').trim();
+  function truckLabel(value,market) {
+    const text = trim(value);
+    if(!text || /^(sin cami[oó]n(?: asignado)?|por asignar|sin asignar|—|-)$/i.test(text)) return '';
+    if(market==='DO'){
+      if(/^almac[eé]n$/i.test(text))return 'Almacén';
+      const standard=/^cami[oó]n\s+(\d+)$/i.exec(text);
+      if(standard)return 'Camión '+standard[1];
+    }
+    return text;
+  }
+  function truckSections(stops,market) {
+    const map=new Map();
+    for(const stop of stops){
+      const label=truckLabel(stop.truck,market);
+      if(!map.has(label))map.set(label,[]);
+      map.get(label).push(stop);
+    }
+    const order = label => !label ? 2 : label === 'Almacén' ? 1 : 0;
+    return [...map].sort(([a],[b])=>order(a)-order(b)||collator.compare(a,b)).map(([label,stops])=>({label:label||'Sin camión asignado',stops,unassigned:!label,warehouse:label==='Almacén'}));
+  }
   function summarizeJM(rows,date) {
     const scheduled=rows.filter(r=>r?.country==='JM'&&r.warehouse==='JM500'&&r.date===date);
     const stops=group(scheduled,r=>JSON.stringify([r.route,r.truck,r.trip,r.customerId||r.customer,r.address]));
@@ -31,13 +53,26 @@
       if(lines.some(r=>numeric(r.delivered)&&r.delivered>0)&&lines.some(r=>balance(r)>0)){partial++;continue;}
       if(lines.some(r=>!numeric(r.delivered)||r.delivered>0))unknown++;
     }
-    return {groups:stops.length,partial,unknown};
+    return {groups:stops.length,partial,unknown,trucks:truckSections(stops.map(lines=>{
+      const first=lines[0];
+      return {truck:first.truck,client:trim(first.customer)||trim(first.customerId)||'Cliente sin identificar',route:trim(first.route),trip:trim(first.trip)};
+    }),'JM')};
   }
   function summarizeRD(routes,date) {
-    const groups=Object.values(routes?.[date]||{}).flat().filter(Boolean);
-    const scopes=new Set(groups.flatMap(g=>Array.isArray(g.partialRouteScopes)?g.partialRouteScopes:[]));
-    const unknown=groups.filter(g=>['Por confirmar','Por verificar','Sin confirmación'].includes(g.deliveryStatus)).length;
-    return {groups:groups.length,partial:scopes.size,unknown};
+    // Calendar's operational RD key is DD/MM/YYYY, while `day` returns ISO.
+    const dateKey=date.split('-').reverse().join('/');
+    const scheduled=routes?.[dateKey]||routes?.[date]||{};
+    const entries=Object.entries(scheduled).flatMap(([lane,groups])=>
+      Array.isArray(groups)?groups.filter(Boolean).map(g=>[lane,g]):[]);
+    const scopes=new Set(entries.flatMap(([,g])=>Array.isArray(g.partialRouteScopes)?g.partialRouteScopes:[]));
+    const unknown=entries.filter(([,g])=>['Por confirmar','Por verificar','Sin confirmación'].includes(g.deliveryStatus)).length;
+    const trucks=truckSections(entries.map(([lane,g])=>({
+      truck:trim(g.camion)||lane,
+      client:trim(g.nombre)||trim(g.codigo)||'Cliente sin identificar',
+      route:trim(g.rutaNombre)||trim(g.zona),
+      trip:[...new Set((Array.isArray(g.items)?g.items:[]).map(line=>trim(line?.tripId)).filter(Boolean))].join(', ')
+    })),'DO');
+    return {groups:entries.length,partial:scopes.size,unknown,trucks};
   }
   function mount(container,{market='DO',dateNode,progressNode}={}) {
     market=market==='JM'?'JM':'DO';
@@ -48,7 +83,7 @@
       instances.set(container,state);
       const dateText=()=>day(state.market);
       const add=(parent,tag,label)=>{const node=document.createElement(tag);node.textContent=label;parent.appendChild(node);return node;};
-      const paint=(status,dispatchEntries=[],progressEntries=[],source='')=>{
+      const paint=(status,dispatchEntries=[],progressEntries=[],source='',trucks=[])=>{
         const date=dateText();
         if(dateNode){
           dateNode.dateTime=date;
@@ -63,6 +98,30 @@
           for(const [label,number] of entries)add(list,'li',label+': '+fmt.format(number));
         };
         addCounts(container,dispatchEntries);
+        if(trucks.length){
+          const grid=add(container,'div','');
+          grid.className='hoy-truck-grid';
+          grid.dataset.columns=String(Math.min(trucks.length,3));
+          for(const truck of trucks){
+            const panel=add(grid,'section','');
+            panel.className='hoy-truck-card'+(truck.unassigned||truck.warehouse?' hoy-truck-secondary':'');
+            panel.setAttribute('aria-label',truck.label);
+            const header=add(panel,'header','');
+            const title=add(header,'h3',truck.label);
+            title.className='hoy-truck-title';
+            const count=truck.stops.length;
+            add(header,'span',fmt.format(count)+(count===1?' despacho':' despachos')).className='hoy-truck-count';
+            const list=add(panel,'ul','');
+            list.className='hoy-truck-stops';
+            for(const stop of truck.stops){
+              const item=add(list,'li','');
+              add(item,'strong',stop.client);
+              const tripLabel=state.market==='JM'?'Viaje':'Salida';
+              const description=[stop.route,stop.trip&&tripLabel+' '+stop.trip].filter(Boolean).join(' · ');
+              if(description)add(item,'small',description);
+            }
+          }
+        }
         if(progressNode){
           progressNode.replaceChildren();
           addCounts(progressNode,progressEntries);
@@ -116,7 +175,7 @@
           paint(s.groups?'Despachos programados para hoy':'Sin despachos programados para hoy',
             (s.groups?[['Paradas programadas',s.groups]]:[]),
             [...(state.jm.control?[['Paradas con entrega parcial',s.partial]]:[]), ...(s.unknown?[['Paradas por confirmar o verificar',s.unknown]]:[])],
-            (state.jm.control?'Último control SAP: '+state.jm.control:'Sin control diario confirmado; no se puede confirmar el estado de entrega.')+' · Consultado a las '+state.jm.observed+'.');
+            (state.jm.control?'Último control SAP: '+state.jm.control:'Sin control diario confirmado; no se puede confirmar el estado de entrega.')+' · Consultado a las '+state.jm.observed+'.',s.trucks);
           return;
         }
         const badge=document.getElementById('tmsSyncBadge');
@@ -131,7 +190,7 @@
         paint(s.groups?'Despachos programados para hoy':'Sin despachos programados para hoy',
           (s.groups?[['Grupos de entrega programados',s.groups]]:[]),
           [...(control?[['Rutas con entrega parcial',s.partial]]:[]), ...(s.unknown?[['Grupos por confirmar o verificar',s.unknown]]:[])],
-          control?'Último control SAP: '+control:'Sin control diario confirmado; no se puede confirmar el estado de entrega.');
+          control?'Último control SAP: '+control:'Sin control diario confirmado; no se puede confirmar el estado de entrega.',s.trucks);
       };
       const reset=()=>{state.generation++;state.jm=null;state.inFlight=false;};
       state.refresh=render;

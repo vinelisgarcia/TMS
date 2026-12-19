@@ -5470,6 +5470,39 @@
     XLSX.writeFile(wb, 'TMS Plan vs Real.xlsx');
   };
 
+  // Shared with Hoy: keep exactly the same source, grouping and positive-only ranking as the Dashboard.
+  function rankConfirmedUndeliveredClients(clients) {
+    const byClient = new Map();
+    clients.forEach(client => {
+      const current = byClient.get(client.codigo) || { ...client, montoOperativo: 0 };
+      current.montoOperativo += getClientConfirmedUndelivered(client);
+      byClient.set(client.codigo, current);
+    });
+    return [...byClient.values()]
+      .filter(client => client.montoOperativo > 0)
+      .sort((a, b) => b.montoOperativo - a.montoOperativo)
+      .slice(0, 10);
+  }
+
+  function readHoyDispatchAmounts(market) {
+    // The RD Dashboard uses the RD operational snapshot; Jamaica has no comparable source.
+    if (market !== 'DO' || window.TMSCountryContext?.get() === 'JM') return { status: 'unsupported' };
+    const profile = APP.currentUserProfile;
+    if (!profile || profile.activo === false || profile.rol === 'Sin perfil' || !hasPermission('dashboard', 'ver')) {
+      return { status: 'restricted' };
+    }
+    const badge = document.getElementById('tmsSyncBadge');
+    if (badge?.textContent?.trim() !== 'Sincronizado' || !/^Versión compartida \d+$/.test(badge.title || '')) {
+      return { status: 'notSynced' };
+    }
+    if (!APP.planLoaded && !APP.controlLoaded) return { status: 'noSource' };
+    const rows = rankConfirmedUndeliveredClients(aggregateClientRows(TMSDomain.latestOrders(APP))).map(client => ({
+      name: client.nombre || client.codigo || 'Cliente sin nombre',
+      amount: formatMonto(client.montoOperativo)
+    }));
+    return { status: 'ready', rows };
+  }
+
   const originalActualizarDashboard = window.actualizarDashboard;
   window.actualizarDashboard = function actualizarDashboardV2() {
     if (typeof originalActualizarDashboard === 'function') originalActualizarDashboard();
@@ -5488,17 +5521,7 @@
     renderControlHistoryPanel();
     const topDiv = document.getElementById('dashTopClientes');
     if (topDiv) {
-      const byClient = new Map();
-      clients.forEach(client => {
-        const current = byClient.get(client.codigo) || { ...client, montoOperativo: 0 };
-        current.montoOperativo += getClientConfirmedUndelivered(client);
-        byClient.set(client.codigo, current);
-      });
-      const top10 = [...byClient.values()]
-        .filter(client => client.montoOperativo > 0)
-        .sort((a, b) => b.montoOperativo - a.montoOperativo)
-        .slice(0, 10);
-      const max = top10[0] ? top10[0].montoOperativo : 1;
+      const top10 = rankConfirmedUndeliveredClients(clients);      const max = top10[0] ? top10[0].montoOperativo : 1;
       topDiv.innerHTML = top10.length ? top10.map(client => {
         const pct = Math.max(2, Math.round(client.montoOperativo / max * 100));
         const camColor = client.camion === 'CAMION 1' ? 'var(--c1)' : client.camion === 'CAMION 2' ? 'var(--c2)' : 'var(--calmacen)';
@@ -5514,6 +5537,7 @@
     if (empty && dashContent) {
       dashContent.innerHTML = '<div class="empty-state"><div class="empty-icon">📊</div><p>No hay datos cargados todavía.</p></div>';
     }
+    window.dispatchEvent(new Event('tms-dispatch-amounts-updated'));
   };
 
 
@@ -9456,7 +9480,7 @@
     }
   });
 
-  window.TMSAuditCore = { pushUndoState, hasUnsubmittedDraft, hasPermission, isAdminUser, rebuildDerivedState, parseWorkbookRows: rowsFromWorksheet, parseTransitMaterialsFile, transitMaterialIdentity, getClienteConfigV2, ensureRouteConfig, saveLocalSnapshot };
+  window.TMSAuditCore = { pushUndoState, hasUnsubmittedDraft, hasPermission, readHoyDispatchAmounts, isAdminUser, rebuildDerivedState, parseWorkbookRows: rowsFromWorksheet, parseTransitMaterialsFile, transitMaterialIdentity, getClienteConfigV2, ensureRouteConfig, saveLocalSnapshot };
 
   window.iniciarConDemo = function iniciarConDemoDisabled() {
     alert('Los datos demo fueron deshabilitados. Importa una planificación real para comenzar.');

@@ -90,14 +90,14 @@ function mount(host,{market='DO',adapter=live,now=()=>new Date()}={}){
  const cancel=btn('Cancelar',()=>{if(writing)return;if(pending){note.textContent='Reintenta el mismo registro o consulta el historial antes de abrir otro.';return;}form.hidden=true;form.reset();eventDate.value=today(market,now());entry.focus();});
  const formActions=h('div',undefined,'il-actions');formActions.append(save,cancel);form.append(fields,field('Qué ocurrió',desc),formActions);
  const entry=btn('+ Registrar incidencia',()=>{if(!same('editar'))return;form.hidden=false;desc.focus();},'il-primary');
- const head=h('header');head.append(title,entry);
+ const head=h('header',undefined,'il-heading');
  const selector=options([['week','Semana'],['month','Mes'],['year','Año']]);
  const anchor=h('input');anchor.type='date';anchor.value=today(market,now());anchor.required=true;
  const refresh=btn('Ver historial',()=>{page=0;load();});
  const exportExcel=btn('Exportar Excel',()=>{if(!ready||!same())return;const X=root.XLSX;if(!X?.utils){note.textContent='No se pudo cargar el generador de Excel.';return;}X.writeFile(workbook(rows,market,...activeRange,X),'Bitácora '+market+' '+activeRange.join(' a ')+'.xlsx');});
  const report=btn('Reporte ejecutivo',()=>{if(ready&&same())printReport(rows,market,...activeRange);});
- const exports=h('div',undefined,'il-actions il-export');exports.append(exportExcel,report);
- const filters=h('div',undefined,'il-filters');filters.append(field('Historial por',selector),field('Fecha del período',anchor),refresh,exports);
+ const headerActions=h('div',undefined,'il-actions il-header-actions');headerActions.append(entry,exportExcel,report);head.append(title,headerActions);
+ const filters=h('div',undefined,'il-filters');filters.append(field('Historial por',selector),field('Fecha del período',anchor),refresh);
  panel.append(head,form,filters,note,results);
  let identity=adapter.actor(market),disposed=false,sequence=0,writing=false,ready=false,rows=[],activeRange=[],page=0,pending=null;
  const same=(action='ver')=>!disposed&&panel.isConnected&&!!identity&&adapter.actor(market,action)===identity;

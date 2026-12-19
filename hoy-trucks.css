@@ -1,0 +1,48 @@
+/* Today dispatch groups. Kept inside Hoy regardless of other route styles. */
+#tmsToday .hoy-truck-grid {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  align-items:start;
+  gap:10px;
+  margin-top:11px;
+}
+#tmsToday .hoy-truck-grid[data-columns="1"] { grid-template-columns:minmax(0,1fr); }
+#tmsToday .hoy-truck-grid[data-columns="2"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#tmsToday .hoy-truck-card {
+  min-width:0;
+  border:1px solid var(--shell-edge,var(--border,#d9e3ed));
+  border-radius:10px;
+  background:var(--shell-paper,var(--surface,#fff));
+  overflow-wrap:anywhere;
+}
+#tmsToday .hoy-truck-card header {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:5px 9px;
+  min-height:38px;
+  padding:7px 11px;
+  border-radius:9px 9px 0 0;
+  background:var(--shell-hover,var(--surface-2,#eff4fa));
+  border-bottom:1px solid var(--shell-edge,var(--border,#d9e3ed));
+}
+#tmsToday .hoy-truck-title { font-size:.95rem; text-align:left; color:inherit; margin:0; }
+#tmsToday .hoy-truck-count {
+  flex:none;
+  font-size:.77rem;
+  font-weight:700;
+  color:var(--shell-muted,var(--muted,#475569));
+}
+#tmsToday .hoy-truck-secondary .hoy-truck-title { color:var(--shell-muted,var(--muted,#475569)); }
+#tmsToday .hoy-truck-stops { list-style:none; margin:0; padding:0 11px; }
+#tmsToday .hoy-truck-stops li { margin:0; padding:6px 0; font-size:.875rem; line-height:1.35; }
+#tmsToday .hoy-truck-stops li + li { border-top:1px solid var(--shell-edge,var(--border,#d9e3ed)); }
+#tmsToday .hoy-truck-stops strong, #tmsToday .hoy-truck-stops small { display:block; }
+#tmsToday .hoy-truck-stops small { font-size:.77rem; color:var(--shell-muted,var(--muted,#475569)); }
+@media (max-width:980px) {
+  #tmsToday .hoy-truck-grid[data-columns="3"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:650px) {
+  #tmsToday .hoy-truck-grid[data-columns] { grid-template-columns:minmax(0,1fr); }
+}

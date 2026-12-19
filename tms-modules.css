@@ -234,3 +234,6 @@ body.module-hoy #moduleHome .hoy-dispatch #tmsToday > :is(p,ul){border:none;padd
  body.module-hoy #appHeader .hoy-profile:not([open]) .hoy-profile-panel{display:none;}
  body.module-hoy #appHeader .hoy-profile-panel #userEmail{max-width:100%;overflow-wrap:anywhere;white-space:normal;}
 }
+
+#hoyInventoryLinks a {font-weight:700;text-decoration:none;color:var(--tms-accent,var(--primary));}
+#hoyInventoryLinks a:hover,#hoyInventoryLinks a:focus-visible{text-decoration:underline}
