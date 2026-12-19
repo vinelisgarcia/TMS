@@ -83,12 +83,30 @@
     syncText.className = 'tms-topbar-profile-sync';
     details.append(summary, panel);
     badge.append(details);
-    panel.append(email, syncText, logout);
+    const actions = document.createElement('div');
+    actions.className = 'tms-topbar-profile-actions';
+    const themeButton = document.createElement('button');
+    themeButton.type = 'button';
+    themeButton.className = 'tms-topbar-dark-mode';
+    themeButton.setAttribute('aria-label','Modo oscuro');
+    themeButton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13.34A9 9 0 1 1 10.66 3.1a7 7 0 0 0 10.24 10.24Z"/></svg>';
+    themeButton.addEventListener('click', () => window.toggleProfileDarkMode?.());
+    actions.append(logout, themeButton);
+    panel.append(email, syncText, actions);
+    function syncThemeControl() {
+      const dark = document.body.dataset.theme === 'dark';
+      themeButton.setAttribute('aria-pressed',String(dark));
+      themeButton.title = dark ? 'Desactivar modo oscuro' : 'Activar modo oscuro';
+    }
+    syncThemeControl();
+    if (typeof MutationObserver === 'function') new MutationObserver(syncThemeControl)
+      .observe(document.body, {attributes:true,attributeFilter:['data-theme']});
     panel.classList.toggle('tms-topbar-profile-compact', !desktop.matches);
     function syncHeaderControls() {
       const syncBadge = document.getElementById('tmsSyncBadge');
-      const controls = [badge, save, undo,
-        document.getElementById('readingSizeButton'), syncBadge].filter(node=>node?.parentNode===header);
+      const reading = document.getElementById('readingSizeButton');
+      if (reading && reading.parentNode !== actions) actions.append(reading);
+      const controls = [badge, save, undo, syncBadge].filter(node=>node?.parentNode===header);
       let next = null;
       // Match visual and keyboard order without replacing the existing controls or handlers.
       for (let i = controls.length - 1; i >= 0; --i) {

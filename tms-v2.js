@@ -147,14 +147,28 @@
     showroom: 'Inventario showroom'
   };
 
-  function syncThemeButtons() {
+  const profileThemeMemory = new Map();
+  function profileThemeKey() {
+    const p = APP.currentUserProfile;
+    const id = p?.authUserId || p?.userId || p?.email;
+    return !p || p.activo === false || !id || p.rol === 'Sin perfil' ? '' :
+      'tms_visual_theme_profile_v1:' + String(id).toLowerCase();
+  }
+  function localProfileTheme() {
+    const key = profileThemeKey();
+    if (!key) return null;
+    let value = profileThemeMemory.get(key);
+    try { if (value === undefined) value = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) {}
+    return value && ['light','dark','brand'].includes(value.theme) ? value : null;
+  }
+  function syncThemeButtons(theme = document.body?.dataset.theme || APP.visualTheme) {
     document.querySelectorAll('[data-theme-option]').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.themeOption === APP.visualTheme);
+      btn.classList.toggle('active', btn.dataset.themeOption === theme);
     });
     const label = document.getElementById('themeCurrentLabel');
-    if (label) label.textContent = getThemeLabel(APP.visualTheme);
+    if (label) label.textContent = getThemeLabel(theme);
     const select = document.getElementById('themeSelect');
-    if (select) select.value = normalizeVisualTheme(APP.visualTheme);
+    if (select) select.value = normalizeVisualTheme(theme);
   }
 
   function ensureAppFooters() {
@@ -189,14 +203,38 @@
     if (persist) {
       try { localStorage.setItem(THEME_KEY, nextTheme); } catch (error) { console.warn('No se pudo guardar el tema local:',error); }
     }
-    if (!document.body) return;
-    document.body.classList.remove('theme-light', 'theme-dark', 'theme-brand');
-    document.body.classList.add('theme-' + nextTheme);
-    document.body.dataset.theme = nextTheme;
-    syncThemeButtons();
+    renderVisualTheme();
   }
 
+  function renderVisualTheme() {
+    if (!document.body) return;
+    const chosen = localProfileTheme()?.theme || normalizeVisualTheme(APP.visualTheme);
+    for (const theme of ['light','dark','brand']) document.body.classList.toggle('theme-' + theme, chosen === theme);
+    if (document.body.dataset.theme !== chosen) document.body.dataset.theme = chosen;
+    syncThemeButtons(chosen);
+  }
+
+  window.toggleProfileDarkMode = function toggleProfileDarkMode() {
+    const key = profileThemeKey();
+    if (!key) return;
+    const stored = localProfileTheme();
+    const visible = stored?.theme || normalizeVisualTheme(APP.visualTheme);
+    const value = visible === 'dark'
+      ? {theme:stored?.previous === 'brand' ? 'brand' : 'light'}
+      : {theme:'dark',previous:visible};
+    profileThemeMemory.set(key,value);
+    try { localStorage.setItem(key,JSON.stringify(value)); } catch (_) {}
+    // Appearance only: does not mark changes or write a shared snapshot.
+    renderVisualTheme();
+  };
+  window.addEventListener('tms-permissions-changed',renderVisualTheme);
+
   window.setVisualTheme = function setVisualTheme(theme) {
+    const key = profileThemeKey();
+    if (key) {
+      profileThemeMemory.set(key,null);
+      try { localStorage.removeItem(key); } catch (_) {}
+    }
     applyVisualTheme(theme, true);
     if (typeof window.scheduleAutoSave === 'function') window.scheduleAutoSave();
   };
