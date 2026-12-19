@@ -3,6 +3,8 @@
 
   if (typeof APP === 'undefined') return;
 
+  const viewingMexico = () => window.TMSCountryContext?.get() === 'MX';
+
   const LOCAL_KEY = 'tms_alvarez_v2_state';
   let cloudUser = null;
   let cloudSync = null;
@@ -749,6 +751,7 @@
   }
 
   window.revertirUltimoCambio = function revertirUltimoCambio() {
+    if (viewingMexico()) return;
     const snapshot = (APP.undoStack || []).pop();
     if (!snapshot) {
       updateUndoButton();
@@ -1090,6 +1093,9 @@
   }
 
   function enforceCurrentViewPermission() {
+    // Mexico has separate profiles/data mounts and must not fall back to an
+    // arbitrary legacy view when permissions are refreshed.
+    if (viewingMexico()) return;
     if (APP.currentUserProfile?.rol === 'Sin perfil' && (!cloudSync || cloudSync.getState().revision === null)) return;
     const active = document.querySelector('.view.active');
     const activeId = active && active.id;
@@ -1409,6 +1415,22 @@
     return /^\d[\d,.\s]*$/.test(text(value)) ? num(value) : null;
   }
 
+  // Isolated RD intake guard: country evidence is not warehouse assignment.
+  // MX300 is the exact SAP sales organization validated from the Mexico report.
+  // Unknown codes are not labeled Mexican here.
+  function assertNotMexicoSAP(matrix, orderHeader) {
+    const orderRows = Array.isArray(matrix) ? matrix : [];
+    const mxOrg = value => /(^|[^A-Z0-9_-])MX300(?![A-Z0-9_-])/i.test(text(value));
+    const explicitMex = value => ['mx','mexico','estadosunidosmexicanos'].includes(normKey(value));
+    const countryKeys = new Set(['paisdedespacho','paisdedestino','dispatchcountry','destinationcountry','mercadodedespacho']);
+    const head = orderHeader >= 0 ? orderRows[orderHeader] : [];
+    const countryIndices = head.flatMap((key,index) => countryKeys.has(normKey(key)) ? [index] : []);
+    const hasMxOrg = (orderHeader >= 0 ? orderRows.slice(0,orderHeader) : orderRows.slice(0,80)).some(row =>
+      normKey(row[0]) === 'empresaorganizaciondeventas' && row.slice(1).some(mxOrg));
+    const hasMxDestination = orderHeader >= 0 && countryIndices.length > 0 && orderRows.slice(orderHeader+1).some(row => countryIndices.some(i => explicitMex(row[i])));
+    if (hasMxOrg || hasMxDestination) throw new Error('Este archivo SAP tiene destino México. No se cargó en República Dominicana.');
+  }
+
   function parseSAPRows(arrayBuffer, fileName, mode) {
     const wb = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array', cellDates: true });
     const sheetName = wb.SheetNames[0];
@@ -1417,6 +1439,7 @@
     // SAP XML can identify Jamaica in the report selection rather than the order rows.
     const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false, blankrows: true });
     const orderHeader = matrix.findIndex(row => row.some(cell => normKey(cell) === 'pedidodecliente'));
+    assertNotMexicoSAP(matrix, orderHeader);
     if (orderHeader > 0 && matrix.slice(0, orderHeader).some(row =>
         normKey(row[0]) === 'empresaorganizaciondeventas' &&
         row.slice(1).some(value => /(^|[^A-Z0-9_])JM500(?![A-Z0-9_])/i.test(text(value))))) {
@@ -2218,6 +2241,7 @@
   };
 
   window.renderCalendario = function renderCalendarioV2() {
+    if (viewingMexico()) return;
     const calContainer = document.getElementById('calContainer');
     const picker = document.getElementById('calMesPicker');
     if (!calContainer || !picker) return;
@@ -3089,6 +3113,7 @@
   }
 
   window.exportarCalendarioJSON = function exportarCalendarioJSONV2() {
+    if (viewingMexico()) return;
     if (!APP.lineItems || !APP.lineItems.length) return alert('No hay calendario para exportar.');
     const month = APP.calMeses && APP.calMeses[APP.calMesIdx];
     const filename = 'TMS Calendario ' + (month ? month.key : fechaToStr(new Date())) + '.json';
@@ -3096,6 +3121,7 @@
   };
 
   window.importarCalendarioJSON = async function importarCalendarioJSONV2(file) {
+    if (viewingMexico()) return;
     if (!file) return;
     try {
       const raw = await readFileAsText(file);
@@ -3198,6 +3224,7 @@
   };
 
   window.exportarSemanaCalendarioPNG = async function exportarSemanaCalendarioPNG(weekIndex,button) {
+    if (viewingMexico()) return;
     if (!APP.currentUserProfile?.activo || !hasPermission('calendario','ver') || button?.disabled) return;
     const week = APP.calMeses?.[APP.calMesIdx]?.semanas?.[weekIndex];
     if (!week?.dias?.length) return alert('No se encontró la semana seleccionada.');
@@ -3232,6 +3259,7 @@
 
   // Export business data instead of capturing operational cards, notes and controls.
   window.exportarCalendarioVisiblePDF = async function exportarCalendarioVisiblePDFV2() {
+    if (viewingMexico()) return;
     const month = APP.calMeses && APP.calMeses[APP.calMesIdx];
     const search = text((document.getElementById('calSearch') || {}).value).toLowerCase();
     const departures = [];
@@ -3523,6 +3551,7 @@
   }
 
   window.procesarArchivo = function procesarArchivoV2(file, mode) {
+    if (viewingMexico()) return;
     if (!file) return;
     mode = mode || 'plan';
     const isPlan = mode === 'plan';
@@ -5487,7 +5516,7 @@
 
   function readHoyDispatchAmounts(market) {
     // The RD Dashboard uses the RD operational snapshot; Jamaica has no comparable source.
-    if (market !== 'DO' || window.TMSCountryContext?.get() === 'JM') return { status: 'unsupported' };
+    if (market !== 'DO' || ['JM','MX'].includes(window.TMSCountryContext?.get())) return { status: 'unsupported' };
     const profile = APP.currentUserProfile;
     if (!profile || profile.activo === false || profile.rol === 'Sin perfil' || !hasPermission('dashboard', 'ver')) {
       return { status: 'restricted' };
@@ -5506,6 +5535,7 @@
 
   const originalActualizarDashboard = window.actualizarDashboard;
   window.actualizarDashboard = function actualizarDashboardV2() {
+    if (viewingMexico()) return;
     if (typeof originalActualizarDashboard === 'function') originalActualizarDashboard();
     const clients = aggregateClientRows(TMSDomain.latestOrders(APP));
     const confirmedTotal = clients.reduce((sum, client) => sum + getClientConfirmedUndelivered(client), 0);
@@ -5883,7 +5913,7 @@
     const control = event.target;
     if (!control || !control.matches || !control.matches('input,textarea,select')) return;
     // Bitácora uses its own draft guard and shared endpoint.
-    if (control.closest('#tmsIncidentLogMount') || control.id === 'calMesPicker' || control.matches('[data-calendar-scope-control]')) return;
+    if (control.closest('#tmsIncidentLogMount, [data-tms-mx-mount]') || control.id === 'calMesPicker' || control.matches('[data-calendar-scope-control]')) return;
     if ((!control.closest('#mainLayout') && !control.closest('#calendarDayNoteDialog, #transitEtaDialog, #transitNoteDialog')) || control.closest('#inventario, #showroom, [data-jm-transit]') || control.closest('#packingMiami, #auditoriaSistema, #eur1')) return;
     if (control.type === 'search' || control.id === 'tmsOperationCountry' || /search|filter|groupmode|^mobileModule|^rolePermissionSelect$|^prio(Date|PeriodFrom|PeriodTo)$|^(auditCost|incident|commercial|prio)(From|To)$/i.test(control.id || '') || control.classList.contains('search-input')) return;
     // Default to preserving editable controls, including id-less checkboxes,
@@ -6025,6 +6055,7 @@
   };
 
   window.guardarEnSupabase = async function guardarEnSupabaseV2() {
+    if (viewingMexico()) throw new Error('Los registros de México no se guardan en la operación compartida de RD.');
     saveLocalSnapshot();
     return getCloudSync().save();
   };
@@ -7604,7 +7635,7 @@
     }
     if (!window.pdfjsLib) throw new Error('No se pudo cargar el lector PDF.');
     const buffer = await readArrayBufferFile(file);
-    const pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
+    const pdf = await window.pdfjsLib.getDocument({ data: buffer, isEvalSupported: false }).promise;
     const parts = [];
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum += 1) {
       const page = await pdf.getPage(pageNum);
@@ -7683,6 +7714,7 @@
   }
 
   window.renderMaterialesTransito = function renderMaterialesTransito() {
+    if (viewingMexico()) return;
     const mount = document.getElementById('materialesTransitoMount');
     if (!mount) return;
     ensureTransitMaterials();
@@ -7715,6 +7747,7 @@
   };
 
   window.importarMaterialesTransito = async function importarMaterialesTransito() {
+    if (viewingMexico()) return;
     if (!hasPermission('materialesTransito', 'importar')) return alert('Tu rol no puede importar materiales en tránsito.');
     const file = (document.getElementById('transitFile') || {}).files?.[0];
     if (!file) return alert('Selecciona un archivo Excel o PDF.');
@@ -7752,6 +7785,7 @@
   };
 
   window.exportarMaterialesTransitoExcel = function exportarMaterialesTransitoExcel() {
+    if (viewingMexico()) return;
     ensureTransitMaterials();
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(APP.transitMaterials.map(item => ({ Factura: item.factura, ETA: item.eta, Material: item.codigoMaterial, Descripcion: item.descripcion, Cantidad: item.cantidad, Cliente: item.cliente, Estado:({active:'En tránsito',received:'Recibido',accounted:'Contabilizado'})[TMSDomain.transitState(item)], 'Fecha recepción':item.receivedAt || '', 'Recibido por':item.receivedBy || '', 'Fecha contabilización SAP':item.accountedAt || '', 'Contabilizado por':item.accountedBy || '' }))), 'Materiales transito');
@@ -8381,6 +8415,7 @@
   };
 
   window.guardarImportacion = function guardarImportacion() {
+    if (viewingMexico()) return;
     if (!hasPermission('importaciones', 'editar')) return alert('Tu rol no puede editar importaciones.');
     ensureImportShipments();
     const docs = {};
@@ -8465,6 +8500,7 @@
   }
 
   window.exportarImportacionesExcel = function exportarImportacionesExcel() {
+    if (viewingMexico()) return;
     ensureImportShipments();
     const rows = APP.importShipments.map(item => ({
       Referencia: item.referencia,
@@ -9363,6 +9399,7 @@
 
 
   window.renderImportaciones = function renderImportaciones() {
+    if (viewingMexico()) return;
     const mount = document.getElementById('importacionesMount');
     if (!mount) return;
     ensureImportShipments();
@@ -9481,7 +9518,7 @@
     }
   });
 
-  window.TMSAuditCore = { pushUndoState, hasUnsubmittedDraft, hasPermission, readHoyDispatchAmounts, isAdminUser, rebuildDerivedState, parseWorkbookRows: rowsFromWorksheet, parseTransitMaterialsFile, transitMaterialIdentity, getClienteConfigV2, ensureRouteConfig, saveLocalSnapshot };
+  window.TMSAuditCore = { pushUndoState, hasUnsubmittedDraft, hasPendingSharedChanges:()=>!!cloudSync?.getState()?.dirty, hasPermission, readHoyDispatchAmounts, isAdminUser, rebuildDerivedState, parseWorkbookRows: rowsFromWorksheet, parseTransitMaterialsFile, extractPdfText, transitMaterialIdentity, getClienteConfigV2, ensureRouteConfig, saveLocalSnapshot };
 
   window.iniciarConDemo = function iniciarConDemoDisabled() {
     alert('Los datos demo fueron deshabilitados. Importa una planificación real para comenzar.');

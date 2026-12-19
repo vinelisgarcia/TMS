@@ -11,9 +11,9 @@ function refreshAccess(){
  if(!ok){data=null;session='';}
 }
 async function rpc(name,args){
- if(!allowed()||typeof SB==='undefined')throw Error('Este perfil no tiene acceso a Materiales en tránsito de Jamaica.');
+ if(!allowed()||window.TMSCountryContext?.get()==='MX'||typeof SB==='undefined')throw Error('Este perfil no tiene acceso a Materiales en tránsito de Jamaica.');
  const {data:result,error}=await SB.rpc(name,args||{});
- if(!allowed())throw Error('Tu acceso cambió. Abre nuevamente la vista.');
+ if(!allowed()||window.TMSCountryContext?.get()==='MX')throw Error('Tu acceso cambió. Abre nuevamente la vista.');
  if(error)throw Error(error.code==='40001'?'Los materiales cambiaron en otra sesión. Actualiza antes de volver a guardar.':error.message||'No se pudo conectar.');
  if(!Number.isSafeInteger(result?.revision)||!Array.isArray(result?.rows))throw Error('No se confirmó el estado de Jamaica. Actualiza la vista.');
  return result;

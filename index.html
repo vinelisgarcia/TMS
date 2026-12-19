@@ -1013,6 +1013,7 @@ html { -webkit-text-size-adjust: 100%; }
 <link rel="stylesheet" href="./packing-miami.css?v=20261103-ocr">
 <link rel="stylesheet" href="./activity-audit.css?v=20261124-transit-speed">
 <link rel="stylesheet" href="./eur1.css?v=20261116-eur1">
+<link rel="stylesheet" href="./mx300-views.css?v=20261219-mx300-1">
 </head>
 <body>
 <div id="sessionBootstrap" role="status" aria-live="polite"><div class="session-bootstrap-content"><span class="session-bootstrap-mark" aria-hidden="true"></span><strong>Preparando tu espacio</strong><span>Conectando con tu información…</span></div></div>
@@ -1477,6 +1478,7 @@ html { -webkit-text-size-adjust: 100%; }
         <div class="country-tabs" id="dispatchCountryTabs" role="group" aria-label="País del calendario" hidden>
           <button class="country-tab" type="button" data-market="JM" aria-pressed="false" aria-controls="dispatchPanelJM"><span class="country-dot jm" aria-hidden="true"></span> Jamaica <small>JM</small></button>
           <button class="country-tab" type="button" data-market="DO" aria-pressed="true" aria-controls="dispatchPanelDO"><span class="country-dot rd" aria-hidden="true"></span> República Dominicana <small>RD</small></button>
+          <button class="country-tab" type="button" data-market="MX" aria-pressed="false" aria-controls="tmsMxPage" hidden><span class="country-dot mx" aria-hidden="true"></span> México <small>MX</small></button>
         </div>
         <div id="dispatchToolbarDO" class="dispatch-controls">
           <input type="search" id="calSearch" class="search-input" placeholder="Buscar cliente…" aria-label="Buscar cliente en el calendario" oninput="renderCalendario()">
@@ -1666,6 +1668,7 @@ html { -webkit-text-size-adjust: 100%; }
       <div class="country-tabs" id="importsCountryTabs" role="group" aria-label="País de importaciones" hidden>
         <button class="country-tab" type="button" data-market="JM" aria-pressed="false" aria-controls="importsPanelJM"><span class="country-dot jm" aria-hidden="true"></span> Jamaica <small>JM</small></button>
         <button class="country-tab" type="button" data-market="DO" aria-pressed="true" aria-controls="importsPanelDO"><span class="country-dot rd" aria-hidden="true"></span> República Dominicana <small>RD</small></button>
+          <button class="country-tab" type="button" data-market="MX" aria-pressed="false" aria-controls="tmsMxPage" hidden><span class="country-dot mx" aria-hidden="true"></span> México <small>MX</small></button>
       </div>
       <section id="importsPanelJM" class="country-panel country-frame-panel" aria-label="Importaciones Jamaica" hidden><iframe id="jmImportsFrame" title="Importaciones Jamaica"></iframe></section>
       <div id="importsPanelDO" class="country-panel">
@@ -4712,11 +4715,16 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./tms-sync.js?v=20261217-startup-grace" data-tms-startup-grace="true"></script>
 <script defer src="./warehouse-report-domain.js?v=20261103-executive"></script>
 <script defer src="./calendar-week-image.js?v=20261219-calendar-toolbar"></script>
-<script defer src="./tms-v2.js?v=20261219-rutas-calendar"></script>
-<script defer src="./tms-country-tabs.js?v=20261219-calendar-toolbar"></script>
+<script defer src="./tms-v2.js?v=20261219-mx300-1"></script>
+<script defer src="./mx-sap.js?v=20261219-mx300-1"></script>
+<script defer src="./mx300-data.js?v=20261219-mx300-1"></script>
+<script defer src="./mx-docs.js?v=20261219-mx300-1"></script>
+<script defer src="./mx300-prod-docs.js?v=20261219-mx300-1"></script>
+<script defer src="./mx300-pilot.js?v=20261219-mx300-1"></script>
+<script defer src="./tms-country-tabs.js?v=20261219-mx300-1"></script>
 <style>#nav-importaciones[hidden]{display:none!important}</style>
-<script defer src="./tms-jm-transit.js?v=20261216-jm-transit"></script>
-<script defer src="./tms-audit-ui.js?v=phase1-country"></script>
+<script defer src="./tms-jm-transit.js?v=20261219-mx300-1"></script>
+<script defer src="./tms-audit-ui.js?v=20261219-mx300-1"></script>
 <script defer src="./inventory-domain.js?v=20261215-stock-value"></script>
 <script defer src="./inventory-counts-domain.js?v=20261124-showroom-import"></script>
 <script defer src="./inventory-trace-domain.js?v=20261103-trace"></script>
@@ -4733,7 +4741,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./inventory-daily.js?v=20261124-showroom-import"></script>
 <script defer src="./inventory-comments-domain.js?v=20261116-article-comments"></script>
 <script defer src="./inventory-comments.js?v=20261116-article-comments"></script>
-<script defer src="./tms-responsive.js?v=20261219-rutas-calendar"></script>
+<script defer src="./tms-responsive.js?v=20261219-mx300-1"></script>
 <script defer src="./tms-reading.js?v=20261102-count-notes"></script>
 <script defer src="./calendar-reports.js?v=20261201-entrega-parcial"></script>
 <script defer src="./warehouse-reports.js?v=20261124-reportes"></script>
@@ -4761,7 +4769,8 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./hoy-inventory.js?v=20261219-hoy-operativo"></script>
 <script defer src="./hoy-priorities.js?v=20261219-hoy-uniforme"></script>
 <script defer src="./hoy-amounts.js?v=20261219-hoy-operativo"></script>
-<script defer src="./tms-modules.js?v=20261219-rutas-calendar"></script>
+<script defer src="./tms-mx-shell.js?v=20261219-mx300-1"></script>
+<script defer src="./tms-modules.js?v=20261219-mx300-1"></script>
 <script defer src="./sap-saved-files.js?v=20261116-sap-saved-files"></script>
 <link rel="stylesheet" href="./tms-settings.css?v=20261118-client-report">
 <link rel="stylesheet" href="./tms-shell-phase1.css?v=20261216-inicio-hoy">
@@ -4771,5 +4780,6 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./route-charge-domain.js?v=20261218"></script>
 <script defer src="./route-charge-ui.js?v=20261218"></script>
 <link rel="stylesheet" href="./routes-compact.css?v=20261219-rutas-calendar">
+<link rel="stylesheet" href="./mx300-shell.css?v=20261219-mx300-1">
 </body>
 </html>

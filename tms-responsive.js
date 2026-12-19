@@ -20,7 +20,7 @@
   const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name] || paths.comercial}"/></svg>`;
   const labels = {importar:'Importar SAP',dashboard:'Dashboard',calendario:'Calendario',inventario:'Inventario',showroom:'Showroom',comercial:'Comercial',materialesTransito:'En tránsito',prioridades:'Prioridades',incidenciasDespacho:'Incidencias',configClientes:'Clientes y rutas',solicitudesAlmacen:'Solicitudes',auditoriaJamaica:'Auditoría Jamaica',packingMiami:'Packing list Miami'};
   let onlyDeliveries = true, frame = 0, calendarToolsMobile = null;
-  const activeId = () => document.querySelector('.view.active')?.id || '';
+  const activeId = () => {const view=document.querySelector('.view.active');return view?.dataset?.mxView||view?.id||'';};
   function modules() {
     return [...(document.getElementById('mobileModuleSelect')?.options || [])].filter(option => {
       const nav = document.getElementById('nav-'+option.value);

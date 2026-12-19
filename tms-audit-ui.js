@@ -205,13 +205,14 @@
   let market='DO';
   const countryCtx=()=>window.TMSCountryContext;
   const jmUi={tab:'active',query:''};
-  const isJm=()=>market==='JM'&&jt()?.allowed();
-  const transitRows=()=>market==='JM'?(jt()?.snapshot()?.rows||[]):(APP.transitMaterials||[]);
+  const isJm=()=>market==='JM'&&jt()?.allowed()&&countryCtx()?.get()!=='MX';
+  const isMx=()=>countryCtx()?.get()==='MX';
+  const transitRows=()=>isMx()?[]:market==='JM'?(jt()?.snapshot()?.rows||[]):(APP.transitMaterials||[]);
   const matchesInvoice=(row,invoice)=>D.invoiceKey(row)===D.invoiceKey({factura:invoice});
   const revision=()=>isJm()?jt().snapshot()?.revision:null;
-  const editTransit=()=>can('materialesTransito')&&(market!=='JM'||(isJm()&&!jt().busy()&&!!jt().snapshot()));
+  const editTransit=()=>!isMx()&&can('materialesTransito')&&(market!=='JM'||(isJm()&&!jt().busy()&&!!jt().snapshot()));
   async function updateTransit(next,label,expected,origin){
-    if(origin!==market||(!isJm()&&origin==='JM'))throw Error('Cambió el país de la vista. Abre la factura de nuevo.');
+    if(isMx()||origin!==market||(!isJm()&&origin==='JM'))throw Error('Cambió el país de la vista. Abre la factura de nuevo.');
     if(isJm()){await jt().write(next,expected);transitView();toast(label);}
     else{core().pushUndoState(label);APP.transitMaterials=next;refresh();save(label);}
   }
@@ -229,7 +230,7 @@
 
   let rdImportBusy=false;
   async function importRd(){
-    if(market!=='DO'||countryCtx()?.get()==='JM'||!can('materialesTransito','importar')||rdImportBusy)return;
+    if(market!=='DO'||['JM','MX'].includes(countryCtx()?.get())||!can('materialesTransito','importar')||rdImportBusy)return;
     const file=document.getElementById('transitFile').files?.[0];
     if(!file)return toast('Selecciona una factura, planilla o packing list.');
     const defaults=transitDefaults('DO'),status=document.getElementById('transitStatus');
@@ -238,7 +239,7 @@
     try{
       const rows=await readTransitFile(file,defaults);
       if(!rows.length)throw Error('No encontré referencias y cantidades en el archivo.');
-      if(market!=='DO'||countryCtx()?.get()==='JM'||!can('materialesTransito','importar'))throw Error('Cambió el país o tu acceso. Selecciona el archivo de nuevo.');
+      if(market!=='DO'||['JM','MX'].includes(countryCtx()?.get())||!can('materialesTransito','importar'))throw Error('Cambió el país o tu acceso. Selecciona el archivo de nuevo.');
       const existing=transitRows();
       packing()?.checkOverlap(existing,rows);
       if(rows[0].packingList&&!confirm(packing().prompt(rows,'República Dominicana')))return;
@@ -303,11 +304,12 @@
   });
   function transitView() {
     const mount = document.getElementById('materialesTransitoMount');
-    if (!mount) return;
+    if (!mount || isMx()) return;
     if(countryCtx())market=countryCtx().get();
     if(market==='JM'&&!jt()?.allowed())market='DO';
     const jm=isJm(), state=jm?jt().snapshot():null;
-    const switcher=jt()?.allowed()?'<div class="country-tabs" role="group" aria-label="País de materiales en tránsito"><button type="button" class="country-tab" data-audit="transit-market" data-value="JM" aria-pressed="'+jm+'"><span class="country-dot jm" aria-hidden="true"></span> Jamaica <small>JM</small></button><button type="button" class="country-tab" data-audit="transit-market" data-value="DO" aria-pressed="'+!jm+'"><span class="country-dot rd" aria-hidden="true"></span> República Dominicana <small>RD</small></button></div>':'';
+    const mxTab=countryCtx()?.allowedFor?.('MX')?'<button type="button" class="country-tab" data-audit="transit-market" data-value="MX" aria-pressed="false"><span class="country-dot mx" aria-hidden="true"></span> México <small>MX</small></button>':'';
+    const switcher=jt()?.allowed()?'<div class="country-tabs" role="group" aria-label="País de materiales en tránsito"><button type="button" class="country-tab" data-audit="transit-market" data-value="JM" aria-pressed="'+jm+'"><span class="country-dot jm" aria-hidden="true"></span> Jamaica <small>JM</small></button><button type="button" class="country-tab" data-audit="transit-market" data-value="DO" aria-pressed="'+!jm+'"><span class="country-dot rd" aria-hidden="true"></span> República Dominicana <small>RD</small></button>'+mxTab+'</div>':'';
     mount.toggleAttribute('data-jm-transit',jm);
     if(jm&&(jt().busy()||!state)){
       mount.innerHTML=switcher+'<p role="status">'+escape(jt().busy()?'Cargando materiales de Jamaica…':jt().error()||'No se han cargado los materiales.')+'</p><button type="button" class="btn btn-outline" data-audit="reload-jm-transit" '+(jt().busy()?'disabled':'')+'>Actualizar</button>';

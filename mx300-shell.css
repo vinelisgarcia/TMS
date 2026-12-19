@@ -1,0 +1,12 @@
+/* The MX300 pilot mounts outside all legacy per-market business views. */
+#dispatchCountryTabs [hidden],#importsCountryTabs [hidden],#transitMxEntry[hidden] { display:none !important; }
+.country-tabs .country-dot.mx { background:#126b58; }
+body.module-mx :is(#saveStateBtn,#undoStateBtn,#tmsSyncBadge,#tmsSyncAlert,.tms-topbar-profile-sync) { display:none !important; }
+.mx300-heading { margin-bottom:12px; }
+.mx300-heading > .view-title,.mx300-heading > h1 { margin-bottom:4px; }
+.mx300-market { margin:0 0 9px; color:var(--shell-muted,var(--muted,#475569)); }
+.mx300-country-tabs, #transitMxEntry { margin:8px 0 12px; border-radius:10px; }
+.mx300-links { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
+.mx300-mount, .mx300-view { min-width:0; }
+.mx300-state { padding:12px; border:1px solid var(--shell-edge,var(--border,#d9e3ed)); border-radius:9px; background:var(--shell-paper,var(--surface,#fff)); }
+body.module-mx.module-hoy #moduleHome .mx300-heading > .module-country { margin:6px 0 10px; }
