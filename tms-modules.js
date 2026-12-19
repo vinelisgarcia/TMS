@@ -111,6 +111,10 @@
         }
         home.appendChild(actions);
       }
+      const log = document.createElement('div'); log.id='tmsIncidentLogMount'; home.appendChild(log);
+      window.TMSIncidentLog?.mount(log,{market:market()});
+      const cleanToday = todayCleanup;
+      todayCleanup = () => { window.TMSIncidentLog?.unmount(log); cleanToday?.(); };
       if (focused) home.querySelector('[data-tms-market="' + focused + '"]')?.focus();
       return;
     }

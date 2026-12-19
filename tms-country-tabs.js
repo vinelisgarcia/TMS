@@ -9,7 +9,7 @@ const selectedFromUrl=()=>{try{return new URL(location.href).searchParams.get('p
 let preference=validMarket(selectedFromUrl()), wasAllowed=false;
 const get=()=>allowed()?preference:'DO';
 function notify(){window.dispatchEvent?.(new CustomEvent('tms-country-context-changed',{detail:{market:get(),allowed:allowed()}}));}
-const canChange=()=>!(window.TMSAuditCore?.hasUnsubmittedDraft?.() || window.TMSJamaicaDispatch?.hasDraft?.() || window.TMSJamaicaImports?.hasDraft?.() || window.TMSJamaicaTransit?.busy?.() ||
+const canChange=()=>!(window.TMSIncidentLog?.hasDraft?.(document.getElementById('tmsIncidentLogMount')) || window.TMSAuditCore?.hasUnsubmittedDraft?.() || window.TMSJamaicaDispatch?.hasDraft?.() || window.TMSJamaicaImports?.hasDraft?.() || window.TMSJamaicaTransit?.busy?.() ||
   document.getElementById('transitFile')?.files?.length || document.getElementById('jmTransitEtaDialog')?.open ||
   document.getElementById('jmTransitNoteDialog')?.open);
 function set(value){
