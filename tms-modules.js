@@ -19,7 +19,7 @@
   const mexicoImports = id => mexicoViews.importaciones.includes(id);
   const viewsFor = id => isMexico() ? mexicoViews[id] || [] : market() === 'JM' && isCountryModule(id) ? jamaicaViews[id] : (modules[id]?.views || []);
   const moduleAvailable = id => id === 'hoy' || (isMexico() ? Object.hasOwn(mexicoViews,id) : viewsFor(id).some(canSee));
-  const isLanding = id => !id || id === 'hoy';
+  const isLanding = id => id === 'hoy';
   const countryInUrl = () => {
     const candidate=new URL(location.href).searchParams.get('pais');
     return candidate==='MX'?'MX':candidate==='JM'?'JM':'DO';
@@ -38,7 +38,7 @@
   const moduleFromUrl = () => {
     const key = new URL(location.href).searchParams.get('modulo');
     if (key === 'dashboard') return 'rutas';
-    return key === 'hoy' || Object.hasOwn(modules, key) ? key : null;
+    return key === 'hoy' || Object.hasOwn(modules, key) ? key : 'hoy';
   };
   const moduleUrl = (id, selectedMarket = market(), routeView = null) => {
     const url = new URL(location.href);
@@ -200,19 +200,22 @@
   function render() {
     const home = document.getElementById('moduleHome');
     if (!home) return;
-    const landing = current && APP.currentUserProfile?.rol === 'Sin perfil' && !moduleAvailable(current) ? null : current;
-    const entries = Object.entries(modules).filter(([id]) => moduleAvailable(id));
-    const signature = [landing, String(countryCore()?.allowed() === true),String(countryCore()?.allowedFor?.('MX')===true), market(), ...(landing === 'hoy' ? ['calendario','prioridades','materialesTransito','dashboard','inventario','showroom'].map(canSee) : []), ...entries.map(([id]) => moduleUrl(id))].join('|');
+    const profile = APP.currentUserProfile;
+    const landing = profile.rol === 'Sin perfil' || profile.activo === false ? null : current;
+    const signature = [landing, String(countryCore()?.allowed() === true),String(countryCore()?.allowedFor?.('MX')===true), market(), ...(landing === 'hoy' ? ['calendario','prioridades','materialesTransito','dashboard','inventario','showroom'].map(canSee) : [])].join('|');
     if (signature === homeSignature) return;
     homeSignature = signature;
     const focused = document.activeElement?.dataset?.tmsMarket;
     if (typeof todayCleanup === 'function') todayCleanup();
     todayCleanup = undefined;
+    if (!landing) {
+      home.innerHTML = '<div class="module-home-heading"><h1>Sin perfil</h1><p>No tienes módulos asignados. Solicita acceso a un administrador.</p></div>';
+      return;
+    }
     if (!isLanding(landing)) { home.replaceChildren(); return; }
     const selector = !countryCore()?.allowed()&&!isMexico() ? '' :
       '<div class="module-country"><span id="tmsOperationCountryLabel">País de operación</span><div class="module-country-options" role="group" aria-labelledby="tmsOperationCountryLabel">' +
       (countryCore()?.choices?.() || [['DO','República Dominicana'],['JM','Jamaica']]).map(([code,label]) => '<button type="button" data-tms-market="'+code+'" aria-pressed="'+(market()===code)+'">'+label+'</button>').join('') + '</div></div>';
-    const title = '<div class="module-home-heading"><h1>' + (landing === 'hoy' ? 'Hoy' : 'Inicio') + '</h1>' + selector + '</div>';
     if (landing==='hoy'&&isMexico()) {
       home.innerHTML=selector;
       const countryPicker=home.querySelector('.module-country');
@@ -268,36 +271,23 @@
       if (focused) home.querySelector('[data-tms-market="' + focused + '"]')?.focus();
       return;
     }
-    const cards = entries.map(([id,module]) => `<div class="module-card-group"><a class="module-card" href="?modulo=${id}" data-tms-module="${id}" aria-label="${module.title}"><span class="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${module.icon}</svg></span><span class="module-card-body"><strong>${module.label}</strong></span></a></div>`).join('');
-    const dayLinks = (isMexico() ? [['rutas','calendario','Calendario de México'],['importaciones','materialesTransito','Materiales en tránsito']] : market() === 'JM'
-      ? [['rutas','calendario','Calendario de Jamaica'],['importaciones','materialesTransito','Materiales en tránsito']]
-      : [['rutas','calendario','Calendario de despacho'],['rutas','prioridades','Prioridades']])
-      .filter(([id,view]) => viewsFor(id).includes(view) && canSee(view));
-    const links = dayLinks.length ? '<section class="module-today" aria-labelledby="moduleTodayTitle"><h2 id="moduleTodayTitle">Accesos rápidos</h2><div class="module-today-links">' +
-      dayLinks.map(([id,view,label]) => `<a href="?modulo=${id}" data-tms-module="${id}" data-tms-view="${view}">${label}</a>`).join('') + '</div></section>' : '';
-    home.innerHTML = title + links + '<h2 class="workspace-modules-heading">Módulos</h2><div class="module-cards">' + cards + '</div>';
-    if (focused) home.querySelector('[data-tms-market="' + focused + '"]')?.focus();
-    home.querySelectorAll('[data-tms-module]').forEach(link => {
-      link.href = moduleUrl(link.dataset.tmsModule,market(),link.dataset.tmsView||null);
-    });
-    if (!home.querySelector('.module-card')) home.querySelector('.module-cards').innerHTML = '<p>No tienes módulos asignados. Solicita acceso a un administrador.</p>';
   }
   function renderBottom() {
     const nav = document.getElementById('tmsWorkspaceNav');
     if (!nav) return;
-    const primary = [null,'hoy','rutas','inventarios'].filter(id => !id || moduleAvailable(id));
+    const primary = ['hoy','rutas','inventarios'].filter(moduleAvailable);
     const extra = ['importaciones','comercial','facturacion','configuracion'].filter(moduleAvailable);
     const signature = JSON.stringify([current,market(),primary,extra,...primary.concat(extra).map(id=>moduleUrl(id))]);
     if (signature === bottomSignature) return;
     bottomSignature = signature;
     const icon = path => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
-    const link = id => `<a class="tms-workspace-link" href="?modulo=${id || ''}" data-tms-module="${id || ''}"${current===id?' aria-current="page"':''}>${icon(modules[id]?.icon || '<path d="m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10"/>')}<span>${id === 'hoy' ? 'Hoy' : modules[id]?.label || 'Inicio'}</span></a>`;
+    const link = id => `<a class="tms-workspace-link" href="?modulo=${id || ''}" data-tms-module="${id || ''}"${current===id?' aria-current="page"':''}>${icon(modules[id]?.icon || '<path d="m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10"/>')}<span>${id === 'hoy' ? 'Hoy' : modules[id].label}</span></a>`;
     nav.innerHTML = primary.map(id=>link(id)).join('') +
       (extra.length ? '<details class="tms-workspace-more"><summary class="tms-workspace-link' + (extra.includes(current) ? ' current-more' : '') + '">' +
         icon('<path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3"/>') + '<span>Más</span></summary><div class="tms-workspace-extra">' +
         extra.map(id=>link(id)).join('') + '</div></details>' : '');
     const rail = document.getElementById('tmsWorkspaceRail');
-    if (rail) rail.innerHTML = [null,'hoy',...Object.keys(modules)].filter(id=>!id || moduleAvailable(id)).map(id=>link(id)).join('') +
+    if (rail) rail.innerHTML = ['hoy',...Object.keys(modules)].filter(moduleAvailable).map(id=>link(id)).join('') +
       (!isLanding(current) ? '<p class="tms-rail-label">Funciones de '+modules[current].label+'</p>' : '');
     for (const root of [nav,rail]) root?.querySelectorAll('a[data-tms-module]').forEach(a => { a.href=moduleUrl(a.dataset.tmsModule || null); });
   }
@@ -306,12 +296,18 @@
     render();
     renderBottom();
     document.body.classList.toggle('module-mx',isMexico());
-    document.body.classList.toggle('module-home', isLanding(current));
-    document.body.classList.toggle('module-hoy', current === 'hoy');
+    const noProfile = APP.currentUserProfile.rol === 'Sin perfil' || APP.currentUserProfile.activo === false;
+    document.body.classList.toggle('module-home', isLanding(current) || noProfile);
+    document.body.classList.toggle('module-hoy', isLanding(current) && !noProfile);
     const back = document.getElementById('moduleBack');
-    back.hidden = !current;
-    back.href = moduleUrl(null);
-    document.getElementById('mobileHomeLink').href = moduleUrl(null);
+    back.hidden = isLanding(current) || noProfile;
+    back.href = moduleUrl('hoy');
+    document.getElementById('mobileHomeLink').href = moduleUrl('hoy');
+    if (noProfile) {
+      window.TMSMexicoShell?.clear();
+      initialized = false;
+      return;
+    }
     if (!isLanding(current)) back.querySelector('span').textContent = modules[current].title;
     document.querySelectorAll('#sidebar .nav-btn').forEach(button => {
       const id = button.id.replace(/^nav-/, '');
@@ -345,12 +341,9 @@
       initialized=false;
     }
     if (current && !moduleAvailable(current)) {
-      // Keep the requested module while access is still unverified, so a
-      // delayed connection can open it after permissions arrive.
-      if (APP.currentUserProfile?.rol === 'Sin perfil') { document.body.classList.add('module-home'); back.hidden=true; return; }
-      current = null;
+      current = 'hoy';
       initialized = false;
-      history.replaceState(history.state, '', moduleUrl(null));
+      history.replaceState(history.state, '', moduleUrl('hoy'));
       update(); return;
     }
     const view = activeView();
@@ -440,8 +433,8 @@
       const more = workspaceNav.querySelector('details[open]');
       if (more && event.key === 'Escape') { more.open=false; more.querySelector('summary').focus(); }
     });
-    const mobileBack = document.createElement('a'); mobileBack.id = 'mobileHomeLink'; mobileBack.href = moduleUrl(null); mobileBack.textContent = '← Inicio'; main.insertBefore(mobileBack, document.getElementById('mobileModuleNav'));
-    const back = document.createElement('a'); back.id = 'moduleBack'; back.href = moduleUrl(null); back.innerHTML = '← Inicio <span></span>'; document.getElementById('sidebar').prepend(back);
+    const mobileBack = document.createElement('a'); mobileBack.id = 'mobileHomeLink'; mobileBack.href = moduleUrl('hoy'); mobileBack.dataset.tmsModule = 'hoy'; mobileBack.textContent = '← Hoy'; main.insertBefore(mobileBack, document.getElementById('mobileModuleNav'));
+    const back = document.createElement('a'); back.id = 'moduleBack'; back.href = moduleUrl('hoy'); back.dataset.tmsModule = 'hoy'; back.innerHTML = '← Hoy <span></span>'; document.getElementById('sidebar').prepend(back);
     const rail = document.createElement('div'); rail.id = 'tmsWorkspaceRail'; rail.setAttribute('role','group'); rail.setAttribute('aria-label','Navegación principal');
     document.getElementById('sidebar').prepend(rail);
     const dialog = document.createElement('dialog'); dialog.id = 'sapModuleDialog'; dialog.setAttribute('aria-labelledby','sapDialogTitle');
@@ -485,7 +478,7 @@
       const link = event.target.closest?.('[data-tms-module],#moduleBack,#mobileHomeLink');
       if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      goToModule(link.dataset.tmsModule || null,link.dataset.tmsView);
+      goToModule(link.dataset.tmsModule,link.dataset.tmsView);
     });
     document.addEventListener('click', event => {
       const control = event.target.closest?.('#moduleHome [data-tms-market]');
