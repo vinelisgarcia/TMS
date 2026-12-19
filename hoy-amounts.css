@@ -1,17 +1,22 @@
 body.module-hoy .hoy-amounts { container-type:inline-size; min-width:0; }
-body.module-hoy .hoy-amounts-ranking { list-style:none; margin:0; padding:0; display:grid; gap:0 8px; }
+body.module-hoy .hoy-amounts-ranking { list-style:none; margin:0; padding:0; display:grid; gap:0 12px; }
 body.module-hoy .hoy-card .hoy-amounts-row {
-  display:grid; grid-template-columns:1.25em minmax(0,1fr) auto;
-  align-items:baseline; gap:4px; padding-block:3px;
+  display:grid; grid-template-columns:2ch minmax(0,1fr) max-content;
+  align-items:baseline; gap:8px; padding-block:5px;
   border-bottom:1px solid var(--shell-edge);
-  margin:0; font-size:.76rem; line-height:1.28; font-variant-numeric:tabular-nums;
+  margin:0; font-size:.86rem; line-height:1.36; font-variant-numeric:tabular-nums;
 }
-body.module-hoy .hoy-amounts-place { color:var(--shell-muted); }
+body.module-hoy .hoy-amounts-place { color:var(--shell-muted); white-space:nowrap; overflow-wrap:normal; }
 body.module-hoy .hoy-amounts-name { min-width:0; overflow-wrap:anywhere; }
-body.module-hoy .hoy-amounts-value { white-space:nowrap; }
+body.module-hoy .hoy-amounts-value { white-space:nowrap; overflow-wrap:normal; text-align:right; }
 body.module-hoy .hoy-card .hoy-amounts-source { color:var(--shell-muted); font-size:.74rem; margin:6px 0 0; }
-@container (min-width:310px) {
+@container (min-width:610px) {
   body.module-hoy .hoy-amounts-split {
     grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(5,auto); grid-auto-flow:column;
   }
+}
+
+@container (max-width:260px) {
+  body.module-hoy .hoy-card .hoy-amounts-row{grid-template-columns:2ch minmax(0,1fr);gap:2px 8px;}
+  body.module-hoy .hoy-amounts-value{grid-column:2;text-align:left;}
 }

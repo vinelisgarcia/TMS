@@ -237,3 +237,11 @@ body.module-hoy #moduleHome .hoy-dispatch #tmsToday > :is(p,ul){border:none;padd
 
 #hoyInventoryLinks a {font-weight:700;text-decoration:none;color:var(--tms-accent,var(--primary));}
 #hoyInventoryLinks a:hover,#hoyInventoryLinks a:focus-visible{text-decoration:underline}
+
+/* Let the tallest Hoy card set the row height; no nested content clipping. */
+body.module-hoy .hoy-cards{align-items:stretch;}
+body.module-hoy .hoy-cards > .hoy-card{display:flex;flex-direction:column;min-width:0;height:auto;max-height:none;}
+body.module-hoy .hoy-cards :is(#hoyTaskLinks,#hoyInventoryLinks){margin-top:auto;padding-top:8px;}
+@media(max-width:1024px){
+  body.module-hoy .hoy-cards{grid-template-columns:minmax(0,1fr);}
+}

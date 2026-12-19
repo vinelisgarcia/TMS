@@ -50,10 +50,7 @@
         return;
       }
       const list = element('ul',undefined,'hoy-priorities-list');
-      if (view.tasks.length > 3) {
-        list.tabIndex=0;
-        list.setAttribute('aria-label','Tareas abiertas. Desplázate para ver todas.');
-      }
+      list.setAttribute('aria-label','Tareas abiertas');
       for (const task of view.tasks) {
         const row = element('li',undefined,'hoy-priorities-row');
         const late = task.lateDays === null ? 'Sin fecha verificable' : task.lateDays === 0
