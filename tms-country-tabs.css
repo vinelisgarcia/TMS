@@ -9,3 +9,17 @@
 .country-local{color:#174e90;font:800 11px/1.45 system-ui,-apple-system,sans-serif;letter-spacing:.08em;margin:0 0 11px;padding:12px 13px;background:white;border-radius:0 0 12px 12px;border:1px solid #d9e3ed;border-top:0}
 .country-frame-panel>iframe{display:block;width:100%;height:80vh;min-height:400px;border:1px solid #d9e3ed;border-top:0;border-radius:0 0 14px 14px;background:#f0f5fa}
 @media(max-width:450px){.country-tabs{padding:8px;gap:4px}.country-tabs .country-tab{font-size:13px;padding-inline:8px}.country-frame-panel>iframe{min-height:395px}}
+
+:is(#dispatchCountryTabs,#importsCountryTabs,.mx-calendar-markets) .calendar-market-short { display:none; }
+@media screen and (max-width:600px) {
+  :is(#dispatchCountryTabs,#importsCountryTabs,.mx-calendar-markets).country-tabs {
+    min-width:0; width:100%; box-sizing:border-box; display:flex;
+    flex-wrap:nowrap; align-items:stretch; gap:3px; padding:3px;
+  }
+  :is(#dispatchCountryTabs,#importsCountryTabs,.mx-calendar-markets) .country-tab {
+    flex:1 1 0; min-width:0; min-height:44px; justify-content:center;
+    padding:4px; font-size:.78rem; text-align:center; white-space:nowrap;
+  }
+  :is(#dispatchCountryTabs,#importsCountryTabs,.mx-calendar-markets) :is(.calendar-market-long,.country-dot,small) { display:none; }
+  :is(#dispatchCountryTabs,#importsCountryTabs,.mx-calendar-markets) .calendar-market-short { display:inline; }
+}

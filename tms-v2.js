@@ -2230,7 +2230,13 @@
   }
 
   function calendarTransitButtonsHtml(summary, fecha, camion, index) {
-    return summary.invoices.map((invoice, invoiceIndex) => `<button type="button" class="calendar-transit-chip" onclick="event.stopPropagation();abrirDespachoCalendario('${escapeHtml(jsString(fecha))}','${escapeHtml(jsString(camion))}',${index},${invoiceIndex})">Factura en tránsito: <strong>${escapeHtml(invoice.invoice || 'sin identificar')}</strong> · ETA: ${escapeHtml(invoice.dates.join(' / ') || 'por confirmar')}</button>`).join('');
+    if (!summary.invoices.length) return '';
+    const buttons = summary.invoices.map((invoice, invoiceIndex) => {
+      const number = escapeHtml(invoice.invoice || 'sin identificar');
+      const eta = escapeHtml(invoice.dates.join(' / ') || 'por confirmar');
+      return `<button type="button" class="calendar-transit-chip" aria-label="Factura en tránsito: ${number} · ETA: ${eta}" onclick="event.stopPropagation();abrirDespachoCalendario('${escapeHtml(jsString(fecha))}','${escapeHtml(jsString(camion))}',${index},${invoiceIndex})"><span class="calendar-transit-prefix">Factura en tránsito: </span><strong>${number}</strong><span> · ETA: ${eta}</span></button>`;
+    }).join('');
+    return `<div class="calendar-transit-stack"><span class="calendar-transit-heading" aria-hidden="true">En tránsito</span>${buttons}</div>`;
   }
 
   function renderCalendarDispatchDetail() {
@@ -6297,7 +6303,8 @@
 
     const routeOptions = getCommercialRouteOptions();
     card.innerHTML = `
-      <div class="commercial-toolbar">
+      <button type="button" class="tms-mobile-toggle" aria-controls="comMobileFilters" aria-expanded="false">Filtros y exportación</button>
+      <div id="comMobileFilters" class="tms-mobile-options tms-options-inline"><div class="commercial-toolbar">
         <div class="commercial-quick">
           <span>Acceso rápido:</span>
           <button id="cf_todas" class="filter-btn active" onclick="filtrarCom('todas')">Todas</button>
@@ -6328,6 +6335,7 @@
           <option value="entregado">Entregado</option>
           <option value="no considerado">No considerado</option>
         </select>
+      </div>
       </div>
       <input id="cfcol_fecha" type="hidden">
       <div id="comercialV2Mount" style="margin-top:12px;"></div>

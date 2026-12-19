@@ -291,3 +291,44 @@
  #calendario .calendar-week-date{flex:1 1 138px}
 }
 @media print{.calendar-week-png{display:none!important}}
+
+.calendar-transit-stack { display:contents; }
+.calendar-transit-heading { display:none; }
+@media screen and (max-width:600px) {
+  body #calendario .cal-carril { margin-top:8px; padding:5px; }
+  body #calendario .cal-carril-header { margin-bottom:6px; padding:4px 8px 6px; }
+  body #calendario .cal-carril-header small { margin-top:1px; }
+  body #calendario .calendar-lane-select {
+    display:inline-flex; align-items:center; justify-content:center;
+    flex:0 0 44px; box-sizing:border-box; min-height:44px; padding:0;
+  }
+  body #calendario .calendar-lane-select > span { display:none; }
+  body #calendario .cal-card { padding:6px 7px!important; }
+  body #calendario .calendar-dispatch-name { font-size:12px; }
+  body #calendario .calendar-dispatch-code { margin-block:0 3px; }
+  body #calendario .cal-card .badge-warn,
+  body #calendario .cal-card .badge-ok { padding:2px 5px; line-height:1.2; }
+  body #calendario .cal-card .calendar-dispatch-metrics {
+    margin:3px 0 0; padding:4px 0 0; gap:3px 8px;
+  }
+  body #calendario .cal-card .calendar-dispatch-metrics dd {
+    font-size:11px; margin:0;
+  }
+  body #calendario .cal-card .calendar-transit-stack {
+    display:grid; gap:0; min-width:0; margin-top:4px; padding:4px 6px 0;
+    border:1px solid color-mix(in srgb,var(--warning) 38%,var(--border)); border-radius:8px;
+    background:color-mix(in srgb,var(--warning) 7%,var(--glass-solid));
+  }
+  body #calendario .calendar-transit-stack .calendar-transit-heading {
+    display:block; color:var(--muted); font-size:10px; font-weight:700;
+  }
+  body #calendario .calendar-transit-stack .calendar-transit-chip {
+    display:block; text-align:left; width:100%; min-width:0; min-height:32px;
+    margin:0; padding:3px 0; border:0; border-radius:0; background:transparent;
+    overflow-wrap:anywhere;
+  }
+  body #calendario .calendar-transit-stack .calendar-transit-chip + .calendar-transit-chip {
+    border-top:1px solid color-mix(in srgb,var(--warning) 28%,var(--border));
+  }
+  body #calendario .calendar-transit-stack .calendar-transit-prefix { display:none; }
+}

@@ -215,7 +215,7 @@
     if (!isLanding(landing)) { home.replaceChildren(); return; }
     const selector = !countryCore()?.allowed()&&!isMexico() ? '' :
       '<div class="module-country"><span id="tmsOperationCountryLabel">País de operación</span><div class="module-country-options" role="group" aria-labelledby="tmsOperationCountryLabel">' +
-      (countryCore()?.choices?.() || [['DO','República Dominicana'],['JM','Jamaica']]).map(([code,label]) => '<button type="button" data-tms-market="'+code+'" aria-pressed="'+(market()===code)+'">'+label+'</button>').join('') + '</div></div>';
+      (countryCore()?.choices?.() || [['DO','República Dominicana'],['JM','Jamaica']]).map(([code,label]) => '<button type="button" data-tms-market="'+code+'" aria-pressed="'+(market()===code)+'" aria-label="'+label+'"><span class="tms-market-full">'+label+'</span><span class="tms-market-short" aria-hidden="true">'+(code==='DO'?'RD':label)+'</span></button>').join('') + '</div></div>';
     if (landing==='hoy'&&isMexico()) {
       home.innerHTML=selector;
       const countryPicker=home.querySelector('.module-country');
@@ -268,6 +268,7 @@
         for(const [node,widget] of widgets)widget?.unmount?.(node);
         window.TMSIncidentLog?.unmount(log);cleanToday?.();
       };
+      window.TMSCompactMobile?.today(home);
       if (focused) home.querySelector('[data-tms-market="' + focused + '"]')?.focus();
       return;
     }

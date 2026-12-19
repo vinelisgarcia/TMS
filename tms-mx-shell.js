@@ -24,14 +24,18 @@
     }
   }
   function selector(){
-    const list=make('div',null,'country-tabs mx300-country-tabs');
+    const list=make('div',null,'country-tabs mx300-country-tabs mx-calendar-markets');
     list.setAttribute('role','group');list.setAttribute('aria-label','País de operación');
     for(const [code,label] of window.TMSCountryContext.choices()){
       const item=make('button',null,'country-tab');
       item.type='button';item.dataset.mxCountry=code;
       item.setAttribute('aria-pressed',String(code==='MX'));
-      item.append(make('span',null,'country-dot '+(code==='DO'?'rd':code.toLowerCase())),document.createTextNode(label));
-      item.firstChild.setAttribute('aria-hidden','true');
+      item.setAttribute('aria-label',label);
+      const dot=make('span',null,'country-dot '+(code==='DO'?'rd':code.toLowerCase()));
+      const short=make('span',code==='DO'?'RD':label,'calendar-market-short');
+      dot.setAttribute('aria-hidden','true');
+      short.setAttribute('aria-hidden','true');
+      item.append(dot,make('span',label,'calendar-market-long'),short);
       item.addEventListener('click',()=>window.TMSCountryContext.set(code));
       list.append(item);
     }

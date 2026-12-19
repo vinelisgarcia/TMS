@@ -4,7 +4,12 @@
   const valid=value=>Object.prototype.hasOwnProperty.call(sizes,value);
   let currentKey='',size='large',frame=0;
   function preferenceKey(){const profile=typeof APP!=='undefined'?APP.currentUserProfile:null;return 'tms_reading_size_v1:'+String(profile?.authUserId||profile?.userId||profile?.email||'guest').toLowerCase();}
-  function load(){const key=preferenceKey();if(key===currentKey)return;currentKey=key;try{const saved=localStorage.getItem(key);size=valid(saved)?saved:'large';}catch(error){size='large';}}
+  let chosenSize = null;
+  function load(){
+    const key=preferenceKey();
+    if(key!==currentKey){ currentKey=key; try{const saved=localStorage.getItem(key);chosenSize=valid(saved)?saved:null;}catch(_){chosenSize=null;} }
+    size=chosenSize||(window.matchMedia('(max-width:600px)').matches?'normal':'large');
+  }
   function syncControls(){
     const modal=document.getElementById('readingSizeDialog');
     if(modal)modal.querySelectorAll('[data-reading-size]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.readingSize===size)));
@@ -23,7 +28,7 @@
     body.style.setProperty('--reading-scale',sizes[size].scale);body.dataset.readingActive=String(size!=='normal');syncControls();
   }
   function schedule(){if(!frame)frame=requestAnimationFrame(resizeText);}
-  function choose(next){if(!valid(next))return;size=next;currentKey=preferenceKey();try{localStorage.setItem(currentKey,size);}catch(error){}resizeText();}
+  function choose(next){if(!valid(next))return;chosenSize=next;size=next;currentKey=preferenceKey();try{localStorage.setItem(currentKey,size);}catch(error){}resizeText();}
   function open(){
     load();let modal=document.getElementById('readingSizeDialog');
     if(!modal){modal=document.createElement('dialog');modal.id='readingSizeDialog';modal.setAttribute('aria-labelledby','readingSizeTitle');

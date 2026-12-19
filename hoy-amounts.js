@@ -40,7 +40,12 @@
       rows.forEach((row, i) => {
         const li = add(list, 'li', '', 'hoy-amounts-row');
         add(li, 'span', String(i + 1).padStart(2, '0'), 'hoy-amounts-place');
-        add(li, 'span', row.name, 'hoy-amounts-name');
+        add(li, 'span', row.name, 'hoy-amounts-name hoy-amounts-desktop-name');
+        const mobileName = add(li, 'button', row.name, 'hoy-amounts-name hoy-amounts-mobile-name');
+        mobileName.type = 'button';
+        mobileName.setAttribute('aria-label', 'Ver cliente: ' + row.name);
+        mobileName.setAttribute('aria-haspopup', 'dialog');
+        mobileName.addEventListener('click', () => window.TMSCompactMobile?.client(row.name, row.amount));
         add(li, 'strong', row.amount, 'hoy-amounts-value');
       });
       add(container, 'p', 'Según el Dashboard de Rutas.', 'hoy-amounts-source');
