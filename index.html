@@ -1057,9 +1057,8 @@ html { -webkit-text-size-adjust: 100%; }
   <div id="mobileModuleNav">
     <label for="mobileModuleSelect">Módulo
       <select id="mobileModuleSelect" onchange="this.value === 'auditoriaJamaica' ? abrirAuditoriaJamaica() : cambiarVista(this.value, document.getElementById('nav-' + this.value))">
-        <option value="importar">Importar SAP</option>
-        <option value="dashboard">Dashboard</option>
         <option value="calendario">Calendario</option>
+        <option value="dashboard">Dashboard</option>
         <option value="comercial">Vista comercial</option>
         <option value="inventario">Inventario CT / AD</option>
         <option value="showroom">Inventario showroom</option>
@@ -1074,7 +1073,6 @@ html { -webkit-text-size-adjust: 100%; }
         <option value="prioridades">Prioridades</option>
         <option value="incidenciasDespacho">Incidencias de despacho</option>
         <option value="configClientes">Configuración de clientes</option>
-        <option value="solicitudesAlmacen">Solicitudes a almacén</option>
         <option value="almacen">Vista de almacén</option>
       </select>
     </label>
@@ -1082,14 +1080,14 @@ html { -webkit-text-size-adjust: 100%; }
 
   <!-- SIDEBAR -->
   <nav id="sidebar">
-    <button class="nav-btn" id="nav-importar" onclick="cambiarVista('importar',this)">
+    <button class="nav-btn" hidden data-route-legacy id="nav-importar" onclick="cambiarVista('importar',this)">
       <span class="nav-icon">📥</span><span class="nav-label">Importar SAP</span>
-    </button>
-    <button class="nav-btn" id="nav-dashboard" onclick="cambiarVista('dashboard',this)">
-      <span class="nav-icon">📊</span><span class="nav-label">Dashboard</span>
     </button>
     <button class="nav-btn" id="nav-calendario" onclick="cambiarVista('calendario',this)">
       <span class="nav-icon">📅</span><span class="nav-label">Calendario</span>
+    </button>
+    <button class="nav-btn" id="nav-dashboard" onclick="cambiarVista('dashboard',this)">
+      <span class="nav-icon">📊</span><span class="nav-label">Dashboard</span>
     </button>
     <button class="nav-btn" id="nav-comercial" onclick="cambiarVista('comercial',this)">
       <span class="nav-icon">👔</span><span class="nav-label">Vista comercial</span>
@@ -1119,7 +1117,7 @@ html { -webkit-text-size-adjust: 100%; }
     <button class="nav-btn" id="nav-configClientes" onclick="cambiarVista('configClientes',this)">
       <span class="nav-icon">⚙️</span><span class="nav-label">Configuración de clientes</span>
     </button>
-    <button class="nav-btn" id="nav-solicitudesAlmacen" onclick="cambiarVista('solicitudesAlmacen',this)">
+    <button class="nav-btn" hidden data-route-legacy id="nav-solicitudesAlmacen" onclick="cambiarVista('solicitudesAlmacen',this)">
       <span class="nav-icon">📦</span><span class="nav-label">Solicitudes a almacén</span>
     </button>
     <button class="nav-btn" id="nav-almacen" onclick="cambiarVista('almacen',this)">
@@ -1358,10 +1356,12 @@ html { -webkit-text-size-adjust: 100%; }
 
       </div>
 
-      <!-- Gráfico 3: Top clientes por monto (barras horizontales CSS) -->
-      <div class="chart-card" style="margin-bottom:16px;">
-        <div class="chart-card-title">Top 10 · Confirmado no entregado</div>
-        <div id="dashTopClientes"></div>
+      <div class="dash-detail-grid">
+        <!-- El histórico del control diario se monta en este grupo al iniciar. -->
+        <div class="chart-card" id="dashTopCard">
+          <div class="chart-card-title">Top 10 · Confirmado no entregado</div>
+          <div id="dashTopClientes"></div>
+        </div>
       </div>
 
       <div class="card" id="dashReportPanel">
@@ -1389,13 +1389,13 @@ html { -webkit-text-size-adjust: 100%; }
 
       <!-- PLAN VS. REAL -->
       <div id="dashPlanVsReal" style="display:none;margin-bottom:16px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <div class="dash-plan-title" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
           <div style="font-size:15px;font-weight:700;color:var(--secondary);">📊 Plan vs. Real — <span id="pvr_fecha">—</span></div>
           <button class="btn btn-outline btn-sm" onclick="exportarPlanVsRealExcel()">Exportar</button>
         </div>
 
         <!-- KPIs comparativos -->
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px;">
+        <div class="dash-plan-stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px;">
           <div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:14px;text-align:center;">
             <div style="font-size:10px;color:var(--muted);text-transform:uppercase;">Clientes Planificados</div>
             <div style="font-size:22px;font-weight:700;color:var(--primary);" id="pvr_clientesPlan">—</div>
@@ -1423,7 +1423,7 @@ html { -webkit-text-size-adjust: 100%; }
         </div>
 
         <!-- Barra de progreso general -->
-        <div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px;">
+        <div class="dash-plan-progress" style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px;">
           <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
             <span style="font-size:13px;font-weight:600;">Progreso general de la semana</span>
             <span id="pvr_barLabel" style="font-size:13px;color:var(--secondary);font-weight:700;">0%</span>
@@ -1438,7 +1438,7 @@ html { -webkit-text-size-adjust: 100%; }
         </div>
 
         <!-- Gráfico Plan vs Real por camión -->
-        <div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px;">
+        <div class="dash-plan-chart" style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px;">
           <div class="chart-card-title">Avance por Camión</div>
           <div class="chart-canvas-wrap" style="height:160px;">
             <canvas id="chartPvR"></canvas>
@@ -1488,6 +1488,7 @@ html { -webkit-text-size-adjust: 100%; }
           <details class="calendar-toolbar-menu">
             <summary class="btn btn-outline btn-sm">Importar</summary>
             <div>
+              <button id="calendarSapUpdate" type="button" class="btn btn-outline btn-sm" aria-haspopup="dialog" aria-controls="sapModuleDialog" hidden>Actualizar datos SAP</button>
               <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('calendarJsonImport').click()">Importar JSON</button>
             </div>
           </details>
@@ -4711,7 +4712,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./tms-sync.js?v=20261217-startup-grace" data-tms-startup-grace="true"></script>
 <script defer src="./warehouse-report-domain.js?v=20261103-executive"></script>
 <script defer src="./calendar-week-image.js?v=20261219-calendar-toolbar"></script>
-<script defer src="./tms-v2.js?v=20261219-hoy-operativo"></script>
+<script defer src="./tms-v2.js?v=20261219-rutas-calendar"></script>
 <script defer src="./tms-country-tabs.js?v=20261219-calendar-toolbar"></script>
 <style>#nav-importaciones[hidden]{display:none!important}</style>
 <script defer src="./tms-jm-transit.js?v=20261216-jm-transit"></script>
@@ -4732,7 +4733,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./inventory-daily.js?v=20261124-showroom-import"></script>
 <script defer src="./inventory-comments-domain.js?v=20261116-article-comments"></script>
 <script defer src="./inventory-comments.js?v=20261116-article-comments"></script>
-<script defer src="./tms-responsive.js?v=20261118-settings-routes"></script>
+<script defer src="./tms-responsive.js?v=20261219-rutas-calendar"></script>
 <script defer src="./tms-reading.js?v=20261102-count-notes"></script>
 <script defer src="./calendar-reports.js?v=20261201-entrega-parcial"></script>
 <script defer src="./warehouse-reports.js?v=20261124-reportes"></script>
@@ -4749,7 +4750,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 <link rel="stylesheet" href="./fiscal-xml.css?v=20261127-fiscal">
 <script defer src="./fiscal-xml-domain.js?v=20261127-dgii"></script>
 <script defer src="./fiscal-xml.js?v=20261127-dgii"></script>
-<link rel="stylesheet" href="./tms-modules.css?v=20261219-hoy-uniforme">
+<link rel="stylesheet" href="./tms-modules.css?v=20261219-encabezado-rutas">
 <script defer src="./tms-today.js?v=20261219-hoy-operativo"></script>
 <link rel="stylesheet" href="./incident-log.css?v=20261219-filtros-bitacora">
 <script defer src="./incident-log.js?v=20261219-hoy-operativo"></script>
@@ -4760,7 +4761,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./hoy-inventory.js?v=20261219-hoy-operativo"></script>
 <script defer src="./hoy-priorities.js?v=20261219-hoy-uniforme"></script>
 <script defer src="./hoy-amounts.js?v=20261219-hoy-operativo"></script>
-<script defer src="./tms-modules.js?v=20261219-hoy-operativo"></script>
+<script defer src="./tms-modules.js?v=20261219-rutas-calendar"></script>
 <script defer src="./sap-saved-files.js?v=20261116-sap-saved-files"></script>
 <link rel="stylesheet" href="./tms-settings.css?v=20261118-client-report">
 <link rel="stylesheet" href="./tms-shell-phase1.css?v=20261216-inicio-hoy">
@@ -4769,5 +4770,6 @@ window.addEventListener('DOMContentLoaded', async () => {
 <link rel="stylesheet" href="./route-charge-audit.css?v=20261218">
 <script defer src="./route-charge-domain.js?v=20261218"></script>
 <script defer src="./route-charge-ui.js?v=20261218"></script>
+<link rel="stylesheet" href="./routes-compact.css?v=20261219-rutas-calendar">
 </body>
 </html>

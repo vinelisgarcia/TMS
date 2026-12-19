@@ -3401,9 +3401,10 @@
   }
 
   function initControlHistoryPanel() {
-    const grid = document.querySelector('#dashboard .dash-charts-grid');
-    if (!grid || document.getElementById('controlHistoryPanel')) return;
-    grid.insertAdjacentHTML('afterend', `
+    const grid = document.querySelector('#dashboard .dash-detail-grid');
+    const fallback = document.querySelector('#dashboard .dash-charts-grid');
+    if ((!grid && !fallback) || document.getElementById('controlHistoryPanel')) return;
+    (grid || fallback).insertAdjacentHTML(grid ? 'afterbegin' : 'afterend', `
       <div class="chart-card control-history-panel" id="controlHistoryPanel">
         <div class="control-history-head">
           <div>

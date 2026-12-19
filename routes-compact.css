@@ -1,0 +1,65 @@
+/* Hide the old launch points, not the SAP dialog or stored warehouse data. */
+#sidebar .nav-btn[data-route-legacy] { display:none !important; }
+
+/* Rutas › Dashboard: same sources, charts, report and tables, with less height. */
+#dashboard { min-width:0; }
+#dashboard > .view-title { margin-bottom:12px; }
+#dashboard > .stats,
+#dashboard > .kpi-row { gap:8px; margin-bottom:10px !important; }
+#dashboard > .stats { grid-template-columns:repeat(5,minmax(0,1fr)); }
+#dashboard > .stats .stat-box, #dashboard > .kpi-row .kpi-mini {
+  padding:10px 11px; min-width:0; min-height:0; margin:0; border-radius:10px;
+}
+#dashboard > .stats .stat-label, #dashboard > .kpi-row .kpi-mini-lbl {
+  font-size:.68rem; line-height:1.16; overflow-wrap:anywhere;
+}
+#dashboard > .stats .stat-value { margin-top:4px; line-height:1.16; overflow-wrap:anywhere; }
+#dashboard > .kpi-row { grid-template-columns:repeat(7,minmax(0,1fr)); }
+#dashboard > .kpi-row .kpi-mini { gap:6px; }
+#dashboard > .kpi-row .kpi-mini-icon { font-size:15px; }
+#dashboard > .dash-charts-grid, #dashboard > .dash-detail-grid {
+  display:grid; align-items:start; gap:10px; margin-bottom:10px;
+}
+#dashboard > .dash-charts-grid { grid-template-columns:minmax(0,1.65fr) minmax(0,1fr) !important; }
+#dashboard > .dash-detail-grid { grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); }
+#dashboard :is(.dash-charts-grid,.dash-detail-grid) > .chart-card {
+  min-width:0; margin:0; padding:11px 12px; border-radius:11px !important;
+}
+#dashboard .chart-card-title { margin-bottom:6px; line-height:1.25; }
+#dashboard > .dash-charts-grid > .chart-card { grid-column:auto !important; }
+#dashboard > .dash-charts-grid .chart-canvas-wrap { height:146px !important; min-width:0; }
+#dashboard #controlHistoryPanel .chart-canvas-wrap { height:148px !important; min-width:0; }
+#dashboard #controlHistoryPanel .control-history-head { gap:8px; margin-bottom:6px; }
+#dashboard #controlHistoryTable { min-width:0; overflow:auto; }
+#dashboard #controlHistoryTable .table-wrap, #dashboard #dashClientesCard .table-wrap, #dashboard #pvr_tabla { max-width:100%; overflow:auto; }
+#dashboard #controlHistoryTable table { min-width:0; width:100%; }
+#dashboard #controlHistoryTable :is(th,td) { padding:7px 6px; line-height:1.2; }
+#dashboard #controlHistoryTable th { white-space:normal; }
+
+#dashboard #dashTopCard .prog-row { grid-template-columns:minmax(0,1.7fr) minmax(32px,1fr) minmax(66px,auto) !important; gap:6px; margin-bottom:7px; }
+#dashboard #dashTopCard .prog-row > * { min-width:0; }
+#dashboard #dashTopCard .prog-label { overflow-wrap:anywhere; }
+#dashboard #dashTopCard .prog-val { font-size:.7rem; }
+#dashboard :is(#dashReportPanel,#dashClientesCard) { min-width:0; padding:11px 12px; margin-bottom:10px; }
+#dashboard #dashReportPanel .view-toolbar { gap:8px; margin-bottom:6px; }
+#dashboard :is(#dashReportPanel,#dashClientesCard) .empty-state { padding:16px 8px; }
+#dashboard .dash-plan-stats { grid-template-columns:repeat(6,minmax(0,1fr)) !important; gap:8px !important; margin-bottom:10px !important; }
+#dashboard .dash-plan-stats > div { padding:8px !important; min-width:0; overflow-wrap:anywhere; }
+#dashboard .dash-plan-title { flex-wrap:wrap; gap:6px; }
+#dashboard :is(.dash-plan-progress,.dash-plan-chart) { padding:10px 12px !important; margin-bottom:10px !important; }
+#dashboard .dash-plan-progress > div { gap:6px; }
+#dashboard .dash-plan-chart .chart-canvas-wrap { height:145px !important; }
+@media(max-width:1090px) {
+  #dashboard > .kpi-row { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  #dashboard .dash-plan-stats { grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
+}
+@media(max-width:760px) {
+  #dashboard > .stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #dashboard > .dash-detail-grid { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:620px) {
+  #dashboard > .stats, #dashboard > .kpi-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #dashboard > .dash-charts-grid { grid-template-columns:minmax(0,1fr) !important; }
+  #dashboard .dash-plan-stats { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  #dashboard :is(.dash-charts-grid,.dash-detail-grid) > .chart-card { padding:10px; }
+}

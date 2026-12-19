@@ -73,7 +73,8 @@
     document.getElementById('mobileModulesDialog')?.close();
     if(id==='auditoriaJamaica'){window.abrirAuditoriaJamaica();return;}
     if(id==='importar'){document.getElementById('nav-importar')?.click();return;}
-    window.cambiarVista(id,document.getElementById('nav-'+id));updateNavigation();
+    if(!window.TMSRouteSubnav?.(id))window.cambiarVista(id,document.getElementById('nav-'+id));
+    updateNavigation();
   }
   function updateCalendar() {
     const container=document.getElementById('calContainer');if(!container)return;
