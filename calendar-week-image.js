@@ -47,7 +47,7 @@
     const columnsH=Math.max(264,...layouts.map(day=>day.h+14));
     const height=top+columnsH+122;
     // Avoid exceeding mobile browser canvas limits; never truncate routes.
-    if(height>8000||width*height>13000000)throw new Error('La semana es demasiado extensa para una sola imagen. Filtra por cliente o usa Exportar PDF.');
+    if(height>8000||width*height>13000000)throw new Error('La semana es demasiado extensa para una sola imagen. Filtra por cliente o reduce el número de despachos visibles.');
     canvas.width=width;canvas.height=height;
     function rounded(x,y,w,h,r,fill,stroke){
       ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);
@@ -67,7 +67,7 @@
     ctx.fillStyle=colors.navy;ctx.fillRect(0,0,width,218);
     ctx.fillStyle='#24B0AC';ctx.fillRect(margin,39,44,5);
     write('ÁLVAREZ  /  OPERACIONES DE LOGÍSTICA',margin,60,20,colors.light,true);
-    write('Calendario de despachos',margin,98,52,colors.white,true);
+    write(snapshot.market==='JM'?'Despachos de Jamaica':'Calendario de despachos',margin,98,52,colors.white,true);
     write(dateLabel(days[0].date,{day:'numeric',month:'long',year:'numeric'})+' – '+dateLabel(days.at(-1).date,{day:'numeric',month:'long',year:'numeric'}),margin,167,26,colors.light);
     const groups=layouts.flatMap(day=>day.lanes.flatMap(l=>l.cards));
     const active=layouts.filter(day=>day.lanes.length).length;
@@ -104,7 +104,7 @@
       });
     });
     ctx.fillStyle=colors.line;ctx.fillRect(margin,top+columnsH+26,width-2*margin,1);
-    write('TMS de Álvarez',margin,top+columnsH+43,19,colors.ink,true);
+    write('Logística Álvarez',margin,top+columnsH+43,19,colors.ink,true);
     write('Vista semanal · Sin importes, notas internas ni fotos adjuntas',margin,top+columnsH+72,18,colors.muted);
     return canvas;
   }
@@ -115,7 +115,7 @@
         render(snapshot).toBlob(blob=>{
           if(!blob){reject(new Error('No se pudo crear el archivo PNG.'));return;}
           const url=URL.createObjectURL(blob), link=document.createElement('a');
-          link.download='TMS-despachos-semana-'+snapshot.days[0].date.split('/').reverse().join('-')+'.png';
+          link.download='TMS-despachos-'+(snapshot.market==='JM'?'jamaica-':'')+'semana-'+snapshot.days[0].date.split('/').reverse().join('-')+'.png';
           link.href=url;document.body.appendChild(link);link.click();link.remove();
           setTimeout(()=>URL.revokeObjectURL(url),30000);resolve();
         },'image/png');

@@ -5,6 +5,7 @@ const words=(el,s)=>{el.textContent=s;return el};
 const el=(tag,value,cls)=>{const a=document.createElement(tag);if(value!==undefined)a.textContent=value;if(cls)a.className=cls;return a};
 const titles=['País de despacho','Fecha de despacho','Cliente final','Dirección de entrega','Pedido','Línea','Material','Cantidad','Unidad','Entregado','Ruta','Camión','Viaje'];
 let active='JM', pending=null, selected=Object.fromEntries(Object.keys(D.countries).map(k=>[k,D.monday(D.today(D.countries[k].tz))]));
+let monthView=D.today(D.countries.JM.tz).slice(0,7), folded=false, searchValue='';
 let rows=[], revision=null, busy=false, writing=false, parsing=false, lastControlDate=null;
 const W=window.JamaicaStopWorkflow;
 let transitIndex=new Map(),transitStatus='loading',transitAttempt=0,detailGroup=null,dragKey=null,visibleGroups=new Map();
@@ -16,6 +17,7 @@ window.TMSDispatchRefreshMode=()=>{
  const previous=document.documentElement.classList.contains('dispatch-readonly'), next=readOnly();
  document.documentElement.classList.toggle('dispatch-readonly',next);
  if(previous!==next&&$('detail').open)$('detail').close();
+ syncParentToolbar();
 };
 async function refreshRemote(){
  if(busy)return;
@@ -181,7 +183,7 @@ function editStop(g,prefill=''){
    if(!D.day(values.date))throw Error('Indica una fecha de entrega válida.');
    if(Object.keys(values).every(key=>values[key]===(g[key]||'')))throw Error('La ficha ya está programada con esos datos.');
    await writeRemote('schedule_stop',g.lines.map(r=>({country:'JM',warehouse:'JM500',customerId:r.customerId,order:r.order,line:r.line,material:r.material,...values})));
-   $('detail').close();selected.JM=D.monday(values.date);await refreshRemote();
+   $('detail').close();setWeek(values.date);await refreshRemote();
    if(revision!==null)words($('message'),`Ficha programada · ${g.lines.length} líneas.`);
  }catch(err){words(msg,err.message);save.disabled=false;}};
  box.replaceChildren(title,...(caveat?[caveat]:[]),form);fields[prefill?'route':'date'].focus();
@@ -214,13 +216,108 @@ function stopCard(g){
  return b;
 }
 function showUnscheduled(){
- const set=groupRows(rows.filter(r=>r.country===active&&!r.date));
+ const set=groupRows(rows.filter(r=>r.country===active&&!r.date)).filter(matchesSearch);
  const box=$('unscheduled');box.hidden=!set.length;box.replaceChildren();
  if(set.length){const list=el('div',undefined,'unplanned-list');for(const g of set)list.append(stopCard(g));box.append(el('h3','Por programar · '+set.length),el('p',readOnly()?'Fichas pendientes de programación.':'Arrastra una ficha al día de entrega o ábrela para programar.','note'),list);}
 }
+function isoMonthOffset(key, offset) {
+ const date=new Date(key+'-01T12:00:00Z'); date.setUTCMonth(date.getUTCMonth()+offset);
+ return date.toISOString().slice(0,7);
+}
+function monthOptions() {
+ const now=D.today(D.countries.JM.tz).slice(0,7);
+ let low=isoMonthOffset(now,-12),high=isoMonthOffset(now,12);
+ for(const date of [monthView,...rows.map(r=>r.date?.slice(0,7)).filter(Boolean)]) {
+   if(date<low)low=date;
+   if(date>high)high=date;
+ }
+ const options=[];
+ for(let cursor=low;cursor<=high;cursor=isoMonthOffset(cursor,1)){
+   options.push([cursor,display(cursor+'-01',{month:'long',year:'numeric'})]);
+ }
+ return options;
+}
+function isoWeekTitle(key) {
+ const thursday=new Date(D.shift(key,3)+'T12:00:00Z'), year=thursday.getUTCFullYear();
+ const week=Math.ceil((1+(thursday-Date.UTC(year,0,1,12))/86400000)/7);
+ return `Semana ${week} · ${year}`;
+}
+function rangeTitle(key) {
+ return display(key,{day:'numeric',month:'short'})+' – '+display(D.shift(key,6),{day:'numeric',month:'short',year:'numeric'});
+}
+function setWeek(date) {
+ selected[active]=D.monday(date);monthView=date.slice(0,7);folded=false;dragKey=null;
+}
+function syncParentToolbar() {
+ const mounted=window.parent!==window&&window.parent.TMSDispatchCalendarToolbar?.(window,{month:monthView,options:monthOptions(),search:searchValue,readOnly:readOnly()});
+ $('local-calendar-toolbar').hidden=!!mounted;
+}
+function chooseMonth(value) {
+ if(!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(value)||!D.day(value+'-01'))return;
+ const from=D.monday(value+'-01'), today=D.today(D.countries.JM.tz);
+ if(value!==monthView)selected[active]=today.startsWith(value)?D.monday(today):from;
+ monthView=value; folded=false;dragKey=null;render();
+}
+function matchesSearch(g) {
+ const needle=searchValue.trim().toLowerCase();
+ return !needle||[g.customer,g.route,...g.lines.flatMap(r=>[r.customerId,r.order])].some(v=>String(v||'').toLowerCase().includes(needle));
+}
+function groupsOnWeek(week) {
+ const end=D.shift(week,6);
+ return groupRows(rows.filter(r=>r.country===active&&r.date&&r.date>=week&&r.date<=end)).filter(matchesSearch);
+}
+async function downloadWeek(week, button) {
+ if(!window.CalendarWeekImage||busy||revision===null)return;
+ const groups=groupsOnWeek(week);
+ if(!groups.length){words($('message'),'No hay despachos en esta semana con el filtro actual.');return;}
+ const days=Array.from({length:7},(_,i)=>{
+   const date=D.shift(week,i);const byTruck=new Map();
+   for(const g of groups.filter(group=>group.date===date)){
+     const truck=g.truck||'Sin camión';if(!byTruck.has(truck))byTruck.set(truck,[]);
+     byTruck.get(truck).push({name:g.customer,route:g.route||'Sin ruta asignada',trips:g.trip?'Viaje '+g.trip:'',status:groupStatus(g)});
+   }
+   return {date:date.split('-').reverse().join('/'), holiday:false, lanes:[...byTruck].map(([truck,groups])=>({truck,groups}))};
+ });
+ button.disabled=true;
+ try{await window.CalendarWeekImage.download({days,filtered:!!searchValue.trim(),market:'JM'});}
+ catch(err){words($('message'),err.message||'No se pudo exportar la semana.');}
+ finally{button.disabled=false;}
+}
+function renderWeekMenu() {
+ const first=monthView+'-01', next=isoMonthOffset(monthView,1)+'-01', menu=$('week-menu');
+ const weeks=[];for(let key=D.monday(first);key<next;key=D.shift(key,7)) weeks.push(key);
+ menu.replaceChildren(...weeks.map(key=>{
+   const open=selected[active]===key&&!folded;
+   const row=el('div',undefined,'jm-week-row'+(open?' expanded':''));
+   const toggle=el('button',undefined,'jm-week-toggle');toggle.type='button';
+   toggle.id='jm-week-'+key;toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-controls','week-content');
+   const sign=el('span',open?'−':'+');sign.setAttribute('aria-hidden','true');
+   toggle.append(sign,el('strong',isoWeekTitle(key)),el('small',rangeTitle(key)));
+   toggle.onclick=()=>{folded=open;selected[active]=key;dragKey=null;render();$(toggle.id)?.focus();};
+   const download=el('button','Exportar ruta de la semana','jm-week-export');download.type='button';
+   download.setAttribute('aria-label','Exportar ruta de la semana: '+isoWeekTitle(key));download.disabled=revision===null;
+   download.onclick=()=>downloadWeek(key,download);
+   row.append(toggle,download);
+   if(open)row.append(window.jmWeekContent);
+   return row;
+ }));
+ // Preserve the week DOM across a collapsed render, without display or targets.
+ if(folded)menu.after(window.jmWeekContent);
+ window.jmWeekContent.hidden=folded;
+}
+window.jmWeekContent=$('week-content');
+window.TMSDispatchCalendarAction=(action,value)=>{
+ if(action==='month')chooseMonth(value);
+ if(action==='back'||action==='next')chooseMonth(isoMonthOffset(monthView,action==='back'?-1:1));
+ if(action==='today'){$('today').click();}
+ if(action==='search'){searchValue=String(value||'').slice(0,120);dragKey=null;render();}
+ if(action==='reload')$('reload-jm').click();
+ if(action==='template'&&!readOnly())$('template').click();
+ if(action==='import'&&!readOnly())$('import-title').scrollIntoView({block:'start'});
+};
 function render(){
  visibleGroups=new Map();
- const c=D.countries[active],dates=Array.from({length:7},(_,i)=>D.shift(selected[active],i));const matches=rows.filter(r=>r.country===active&&dates.includes(r.date)),groups=groupRows(matches);
+ const c=D.countries[active],dates=Array.from({length:7},(_,i)=>D.shift(selected[active],i));const groups=groupsOnWeek(selected[active]);
  for(const b of document.querySelectorAll('[data-country]'))b.setAttribute('aria-pressed',String(b.dataset.country===active));
  words($('tz'),c.name+' · Hora local de '+c.city);
  words($('week'),display(dates[0],{day:'numeric',month:'short'})+' – '+display(dates[6],{day:'numeric',month:'short',year:'numeric'}));
@@ -238,13 +335,13 @@ function render(){
    }
    card.append(top,body);return card;
  }));
- showUnscheduled();
+ showUnscheduled();renderWeekMenu();syncParentToolbar();
 }
 for(const b of document.querySelectorAll('[data-country]'))b.addEventListener('click',()=>{active=b.dataset.country;render()});
-$('back').onclick=()=>{const next=D.shift(selected[active],-7);if(D.day(next))selected[active]=next;render()};
-$('next').onclick=()=>{const next=D.shift(selected[active],7);if(D.day(next))selected[active]=next;render()};
-$('today').onclick=()=>{selected[active]=D.monday(D.today(D.countries[active].tz));render()};
-$('jump').onchange=e=>{if(D.day(e.target.value)){selected[active]=D.monday(e.target.value);render()}};
+$('back').onclick=()=>{const next=D.shift(selected[active],-7);if(D.day(next))setWeek(next);render()};
+$('next').onclick=()=>{const next=D.shift(selected[active],7);if(D.day(next))setWeek(next);render()};
+$('today').onclick=()=>{setWeek(D.today(D.countries[active].tz));render()};
+$('jump').onchange=e=>{if(D.day(e.target.value)){setWeek(e.target.value);render()}};
 $('template').onclick=()=>{
  if(!window.XLSX){words($('message'),'El lector de Excel no está disponible.');return}
  const w=XLSX.utils.book_new();
@@ -280,7 +377,7 @@ function showReview(result){
      const actual=pending.stage;confirm.disabled=true;
      try{
        await writeRemote('import',actual);
-       const dated=actual.find(r=>r.date);if(dated)selected.JM=D.monday(dated.date);
+       const dated=actual.find(r=>r.date);if(dated)setWeek(dated.date);
        await refreshRemote();
        if(revision!==null)words($('message'),actual.length+' líneas guardadas en Jamaica. RD no cambió.');
      }catch(err){words($('message'),err.message);confirm.disabled=false;}

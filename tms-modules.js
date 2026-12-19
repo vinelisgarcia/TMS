@@ -35,6 +35,40 @@
   let syncingCountry = false, bottomSignature = '';
   let initialized = false, previousView = '', sapNavigate, homeSignature = '', todayCleanup;
   const subviews = new Map();
+  let hoyHeader;
+  function prepareHoyHeader() {
+    const badge = document.getElementById('userBadge');
+    const email = document.getElementById('userEmail');
+    const logout = document.getElementById('logoutBtn');
+    if (!badge || !email || !logout) return;
+    const desktop = window.matchMedia('(min-width:901px)');
+    const details = document.createElement('details');
+    details.className = 'hoy-profile';
+    const summary = document.createElement('summary');
+    summary.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M6 20v-2a6 6 0 0 1 12 0v2"/></svg>Tu perfil';
+    const panel = document.createElement('div');
+    panel.className = 'hoy-profile-panel';
+    details.append(summary, panel);
+    function sync() {
+      if (current === 'hoy' && desktop.matches) {
+        if (!details.isConnected) { badge.append(details); panel.append(email, logout); }
+      } else if (details.isConnected) {
+        details.open = false;
+        badge.append(email, logout);
+        details.remove();
+      }
+    }
+    if (typeof desktop.addEventListener === 'function') desktop.addEventListener('change', sync);
+    else desktop.addListener?.(sync);
+    document.addEventListener('click', event => {
+      if (details.open && !details.contains(event.target)) details.open=false;
+    });
+    details.addEventListener('keydown', event => {
+      if (details.open && event.key === 'Escape') { event.preventDefault(); details.open=false; summary.focus(); }
+    });
+    hoyHeader = sync;
+  }
+
   const activeView = () => document.querySelector('.view.active')?.id;
   function blocked() {
     const sap = document.getElementById('sapModuleDialog');
@@ -84,7 +118,7 @@
     if (!home) return;
     const landing = current && APP.currentUserProfile?.rol === 'Sin perfil' && !moduleAvailable(current) ? null : current;
     const entries = Object.entries(modules).filter(([id]) => moduleAvailable(id));
-    const signature = [landing, String(countryCore()?.allowed() === true), market(), ...entries.map(([id]) => moduleUrl(id))].join('|');
+    const signature = [landing, String(countryCore()?.allowed() === true), market(), ...(landing === 'hoy' ? ['calendario','prioridades','materialesTransito'].map(canSee) : []), ...entries.map(([id]) => moduleUrl(id))].join('|');
     if (signature === homeSignature) return;
     homeSignature = signature;
     const focused = document.activeElement?.dataset?.tmsMarket;
@@ -96,20 +130,32 @@
       [['DO','República Dominicana'],['JM','Jamaica']].map(([code,label]) => '<button type="button" data-tms-market="'+code+'" aria-pressed="'+(market()===code)+'">'+label+'</button>').join('') + '</div></div>';
     const title = '<div class="module-home-heading"><h1>' + (landing === 'hoy' ? 'Hoy' : 'Inicio') + '</h1>' + selector + '</div>';
     if (landing === 'hoy') {
-      home.innerHTML = title + '<section id="tmsToday" aria-label="Operación de hoy"></section>';
+      home.innerHTML = '<header class="module-home-heading hoy-heading"><h1>Hoy</h1><div class="hoy-context">' + selector
+        + '<time id="tmsTodayDate"></time></div></header>'
+        + '<div class="hoy-cards">'
+        + '<section class="hoy-card" aria-labelledby="hoyTasksHeading"><h2 id="hoyTasksHeading">Tareas para hoy</h2><p id="hoyTaskHint">No hay una lista de tareas disponible para este país y perfil.</p><div id="hoyTaskLinks"></div></section>'
+        + '<section class="hoy-card" aria-labelledby="hoyBalancesHeading"><h2 id="hoyBalancesHeading">Clientes con montos pendientes</h2><p>Montos no disponibles</p></section>'
+        + '<section class="hoy-card" aria-labelledby="hoyProgressHeading"><h2 id="hoyProgressHeading">En proceso</h2><div id="tmsTodayProgress"><p>Estado de entregas no disponible.</p></div></section>'
+        + '</div>'
+        + '<section class="hoy-card hoy-dispatch" aria-labelledby="hoyDispatchHeading"><div class="hoy-dispatch-heading"><h2 id="hoyDispatchHeading">Despachos de hoy</h2><div id="hoyDispatchLinks"></div></div><div id="tmsToday" aria-live="polite">Consultando los despachos…</div></section>';
       const container = home.querySelector('#tmsToday');
-      if (window.TMSToday?.mount) { window.TMSToday.mount(container,{market:market()}); todayCleanup = () => window.TMSToday?.unmount?.(container); }
-      else container.textContent = 'No se pudo cargar la operación de hoy.';
+      if (window.TMSToday?.mount) {
+        window.TMSToday.mount(container,{
+          market:market(),
+          dateNode:home.querySelector('#tmsTodayDate'),
+          progressNode:home.querySelector('#tmsTodayProgress')
+        });
+        todayCleanup = () => window.TMSToday?.unmount?.(container);
+      } else container.textContent = 'No se pudo cargar la operación de hoy.';
       const quick = (market() === 'JM'
-        ? [['rutas','calendario','Calendario'],['importaciones','materialesTransito','Materiales en tránsito']]
-        : [['rutas','calendario','Calendario'],['rutas','prioridades','Prioridades']])
+        ? [['rutas','calendario','Ver calendario','hoyDispatchLinks'],['importaciones','materialesTransito','Materiales en tránsito','hoyTaskLinks']]
+        : [['rutas','calendario','Ver calendario','hoyDispatchLinks'],['rutas','prioridades','Ver prioridades','hoyTaskLinks']])
         .filter(([id,view]) => viewsFor(id).includes(view) && canSee(view));
-      if (quick.length) {
-        const actions = document.createElement('nav'); actions.className = 'module-today-links today-actions'; actions.setAttribute('aria-label','Accesos de hoy');
-        for (const [id,view,label] of quick) {
-          const link = document.createElement('a'); link.href = moduleUrl(id); link.dataset.tmsModule=id; link.dataset.tmsView=view; link.textContent = label; actions.appendChild(link);
-        }
-        home.appendChild(actions);
+      for (const [id,view,label,target] of quick) {
+        const link = document.createElement('a'); link.href = moduleUrl(id); link.dataset.tmsModule=id; link.dataset.tmsView=view; link.textContent = label;
+        home.querySelector('#' + target).appendChild(link);
+        if (target === 'hoyTaskLinks') home.querySelector('#hoyTaskHint').textContent = view === 'prioridades'
+          ? 'Revisa las prioridades y los pendientes del día.' : 'Revisa los materiales en tránsito para tus despachos.';
       }
       const log = document.createElement('div'); log.id='tmsIncidentLogMount'; home.appendChild(log);
       window.TMSIncidentLog?.mount(log,{market:market()});
@@ -156,6 +202,8 @@
     render();
     renderBottom();
     document.body.classList.toggle('module-home', isLanding(current));
+    document.body.classList.toggle('module-hoy', current === 'hoy');
+    hoyHeader?.();
     const back = document.getElementById('moduleBack');
     back.hidden = !current;
     back.href = moduleUrl(null);
@@ -220,6 +268,7 @@
     switchModule(next);
   }
   window.addEventListener('DOMContentLoaded', () => {
+    prepareHoyHeader();
     const main = document.getElementById('mainLayout');
     const home = document.createElement('main'); home.id = 'moduleHome'; main.prepend(home);
     const workspaceNav = document.createElement('nav');

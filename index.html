@@ -11,7 +11,8 @@ function finishSessionBootstrap(token){if(token !== sessionBootstrapGeneration)r
 function startSessionBootstrap(){const token=++sessionBootstrapGeneration;document.documentElement.classList.add('auth-initializing');clearTimeout(window.sessionBootstrapTimer);window.sessionBootstrapTimer=setTimeout(()=>{finishSessionBootstrap(token);const error=document.getElementById('loginError');if(error&&document.getElementById('loginScreen')?.style.display!=='none')error.textContent='La conexión está tardando. Puedes volver a intentar el acceso.';},15000);return token;}
 const initialSessionBootstrap = startSessionBootstrap();
 </script>
-<title>TMS — ALVAREZ</title>
+<title>Logística Álvarez</title>
+<link rel="icon" type="image/png" sizes="64x64" href="./logistica-alvarez-favicon.png">
 <style>html.auth-initializing #loginScreen{visibility:hidden}#sessionBootstrap{display:none}html.auth-initializing #sessionBootstrap{display:flex;position:fixed;inset:0;z-index:11000;align-items:center;justify-content:center;background:#f3f6f9;color:#29465a}</style>
 <script src="./vendor/xlsx-0.18.5.min.js"></script>
 <script async src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -1468,29 +1469,58 @@ html { -webkit-text-size-adjust: 100%; }
 
     <!-- ========== VISTA 3: CALENDARIO ========== -->
     <div id="calendario" class="view">
-      <div class="view-title">Calendario de entregas</div>
-      <div class="country-tabs" id="dispatchCountryTabs" role="group" aria-label="País del calendario" hidden>
-        <button class="country-tab" type="button" data-market="JM" aria-pressed="false" aria-controls="dispatchPanelJM"><span class="country-dot jm" aria-hidden="true"></span> Jamaica <small>JM</small></button>
-        <button class="country-tab" type="button" data-market="DO" aria-pressed="true" aria-controls="dispatchPanelDO"><span class="country-dot rd" aria-hidden="true"></span> República Dominicana <small>RD</small></button>
+      <div class="dispatch-calendar-heading">
+        <div class="view-title">Calendario de entregas</div>
+        <p class="country-local" id="dispatchRDLocal">Hora local de Santo Domingo</p>
+      </div>
+      <div class="card dispatch-calendar-toolbar">
+        <div class="country-tabs" id="dispatchCountryTabs" role="group" aria-label="País del calendario" hidden>
+          <button class="country-tab" type="button" data-market="JM" aria-pressed="false" aria-controls="dispatchPanelJM"><span class="country-dot jm" aria-hidden="true"></span> Jamaica <small>JM</small></button>
+          <button class="country-tab" type="button" data-market="DO" aria-pressed="true" aria-controls="dispatchPanelDO"><span class="country-dot rd" aria-hidden="true"></span> República Dominicana <small>RD</small></button>
+        </div>
+        <div id="dispatchToolbarDO" class="dispatch-controls">
+          <input type="search" id="calSearch" class="search-input" placeholder="Buscar cliente…" aria-label="Buscar cliente en el calendario" oninput="renderCalendario()">
+          <div class="calendar-month-controls" role="group" aria-label="Mes de programación">
+            <button class="btn btn-outline btn-sm" id="calMesAnterior" type="button" onclick="navCalMes(-1)" aria-label="Mes anterior">‹</button>
+            <select class="btn btn-outline btn-sm" id="calMesPicker" aria-label="Elegir mes y año" onchange="selectCalendarMonth(this.value)"><option value="">Sin meses</option></select>
+            <button class="btn btn-outline btn-sm" id="calMesSiguiente" type="button" onclick="navCalMes(1)" aria-label="Mes siguiente">›</button>
+          </div>
+          <details class="calendar-toolbar-menu">
+            <summary class="btn btn-outline btn-sm">Importar</summary>
+            <div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('calendarJsonImport').click()">Importar JSON</button>
+            </div>
+          </details>
+          <input type="file" id="calendarJsonImport" accept=".json,application/json" style="display:none" onchange="importarCalendarioJSON(this.files[0]);this.value='';">
+          <details class="calendar-toolbar-menu">
+            <summary class="btn btn-outline btn-sm">Exportar</summary>
+            <div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="exportarCalendarioVisiblePDF()">PDF del mes</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="exportarCalendarioJSON()">Copia JSON</button>
+            </div>
+          </details>
+        </div>
+        <div id="dispatchToolbarJM" class="dispatch-controls" hidden>
+          <input type="search" id="jmCalSearch" class="search-input" placeholder="Buscar cliente…" aria-label="Buscar cliente en Jamaica" oninput="jmCalendarControl('search',this.value)">
+          <div class="calendar-month-controls" role="group" aria-label="Mes de programación de Jamaica">
+            <button type="button" class="btn btn-outline btn-sm" onclick="jmCalendarControl('back')" aria-label="Mes anterior en Jamaica">‹</button>
+            <select class="btn btn-outline btn-sm" id="jmCalMonth" data-calendar-scope-control aria-label="Elegir mes y año en Jamaica" onchange="jmCalendarControl('month',this.value)"><option value="">Cargando…</option></select>
+            <button type="button" class="btn btn-outline btn-sm" onclick="jmCalendarControl('next')" aria-label="Mes siguiente en Jamaica">›</button>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="jmCalendarControl('today')">Hoy</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="jmCalendarControl('reload')">Actualizar</button>
+          <details class="calendar-toolbar-menu" id="jmCalImport">
+            <summary class="btn btn-outline btn-sm">Importar</summary>
+            <div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="jmCalendarControl('import')">Cargar pedidos SAP</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="jmCalendarControl('template')">Excel de ejemplo</button>
+            </div>
+          </details>
+        </div>
       </div>
       <section id="dispatchPanelJM" class="country-panel country-frame-panel" aria-label="Calendario Jamaica" hidden><iframe id="jmDispatchFrame" title="Calendario de despachos Jamaica"></iframe></section>
       <div id="dispatchPanelDO" class="country-panel">
-        <p class="country-local" id="dispatchRDLocal" hidden>República Dominicana · Hora local de Santo Domingo</p>
-      <div class="card" style="padding:14px 16px;">
-        <div class="view-toolbar">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <button class="btn btn-outline btn-sm" onclick="navCalMes(-1)">← Anterior</button>
-            <span id="calMesActualLabel" style="font-weight:700;color:var(--primary);min-width:150px;text-align:center;">—</span>
-            <button class="btn btn-outline btn-sm" onclick="navCalMes(1)">Siguiente →</button>
-          </div>
-          <input type="text" id="calSearch" class="search-input" placeholder="Buscar cliente..." oninput="renderCalendario()" style="max-width:200px;">
-          <button class="btn btn-primary btn-sm" onclick="exportarCalendarioVisiblePDF()">Exportar PDF</button>
-          <button class="btn btn-outline btn-sm" onclick="exportarCalendarioJSON()">Exportar JSON</button>
-          <button class="btn btn-outline btn-sm" onclick="document.getElementById('calendarJsonImport').click()">Importar JSON</button>
-          <input type="file" id="calendarJsonImport" accept=".json,application/json" style="display:none" onchange="importarCalendarioJSON(this.files[0]);this.value='';">
-        </div>
-        <div id="calMesNav"></div>
-      </div>
+        <div id="calMesNav" hidden></div><span id="calMesActualLabel" hidden></span>
 
       <div id="calExportArea">
       <div id="calContainer">
@@ -3422,6 +3452,7 @@ function onDragStartCal(event, fecha, cam, idx) {
   APP.dragCliente = {fecha, cam, idx};
   APP.dragQueue = null;
   event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain','Despacho');
   event.currentTarget.classList.add('dragging');
 }
 
@@ -3445,7 +3476,8 @@ function onDropCal(event, fecha, cam, el) {
   const {fecha:fOrig, cam:cOrig, idx} = APP.dragCliente;
   APP.dragCliente = null;
   if (fOrig === fecha && cOrig === cam) return;
-  moverCliente(fOrig, cOrig, idx, fecha, cam);
+  if (typeof window.confirmarArrastreCalendario === 'function') window.confirmarArrastreCalendario(fOrig, cOrig, idx, fecha, cam);
+  else moverCliente(fOrig, cOrig, idx, fecha, cam);
 }
 
 function asignarQueueACalendario(idx, fecha, cam) {
@@ -4678,9 +4710,9 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./vendor/fflate-0.8.2.min.js"></script>
 <script defer src="./tms-sync.js?v=20261217-startup-grace" data-tms-startup-grace="true"></script>
 <script defer src="./warehouse-report-domain.js?v=20261103-executive"></script>
-<script defer src="./calendar-week-image.js?v=20261215-week-png"></script>
-<script defer src="./tms-v2.js?v=20261219-bitacora-draft"></script>
-<script defer src="./tms-country-tabs.js?v=20261219-bitacora"></script>
+<script defer src="./calendar-week-image.js?v=20261219-calendar-toolbar"></script>
+<script defer src="./tms-v2.js?v=20261219-calendar-toolbar"></script>
+<script defer src="./tms-country-tabs.js?v=20261219-calendar-toolbar"></script>
 <style>#nav-importaciones[hidden]{display:none!important}</style>
 <script defer src="./tms-jm-transit.js?v=20261216-jm-transit"></script>
 <script defer src="./tms-audit-ui.js?v=phase1-country"></script>
@@ -4717,11 +4749,11 @@ window.addEventListener('DOMContentLoaded', async () => {
 <link rel="stylesheet" href="./fiscal-xml.css?v=20261127-fiscal">
 <script defer src="./fiscal-xml-domain.js?v=20261127-dgii"></script>
 <script defer src="./fiscal-xml.js?v=20261127-dgii"></script>
-<link rel="stylesheet" href="./tms-modules.css?v=20261127-fiscal">
-<script defer src="./tms-today.js?v=20261216-hoy"></script>
+<link rel="stylesheet" href="./tms-modules.css?v=20261219-hoy-dashboard">
+<script defer src="./tms-today.js?v=20261219-hoy-dashboard"></script>
 <link rel="stylesheet" href="./incident-log.css?v=20261219-bitacora">
 <script defer src="./incident-log.js?v=20261219-bitacora"></script>
-<script defer src="./tms-modules.js?v=20261219-bitacora"></script>
+<script defer src="./tms-modules.js?v=20261219-hoy-dashboard"></script>
 <script defer src="./sap-saved-files.js?v=20261116-sap-saved-files"></script>
 <link rel="stylesheet" href="./tms-settings.css?v=20261118-client-report">
 <link rel="stylesheet" href="./tms-shell-phase1.css?v=20261216-inicio-hoy">

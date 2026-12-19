@@ -39,7 +39,7 @@
     const unknown=groups.filter(g=>['Por confirmar','Por verificar','Sin confirmación'].includes(g.deliveryStatus)).length;
     return {groups:groups.length,partial:scopes.size,unknown};
   }
-  function mount(container,{market='DO'}={}) {
+  function mount(container,{market='DO',dateNode,progressNode}={}) {
     market=market==='JM'?'JM':'DO';
     if(!container)return;
     let state=instances.get(container);
@@ -48,16 +48,26 @@
       instances.set(container,state);
       const dateText=()=>day(state.market);
       const add=(parent,tag,label)=>{const node=document.createElement(tag);node.textContent=label;parent.appendChild(node);return node;};
-      const paint=(status,entries=[],source='')=>{
-        container.replaceChildren();
-        add(container,'p',(state.market==='JM'?'Jamaica · Kingston':'República Dominicana · Santo Domingo')+' · '+dateText());
-        const name=add(container,'p',status);
-        name.setAttribute('role','status');
-        if(entries.length){
-          const list=add(container,'ul','');
-          for(const [label,number] of entries)add(list,'li',label+': '+fmt.format(number));
+      const paint=(status,dispatchEntries=[],progressEntries=[],source='')=>{
+        const date=dateText();
+        if(dateNode){
+          dateNode.dateTime=date;
+          dateNode.textContent=(state.market==='JM'?'Kingston':'Santo Domingo')+' · '
+            +new Intl.DateTimeFormat('es-DO',{timeZone:zones[state.market],day:'numeric',month:'short',year:'numeric'}).format(new Date());
         }
-        if(source)add(container,'p',source);
+        container.replaceChildren();
+        add(container,'p',status);
+        const addCounts=(target,entries)=>{
+          if(!entries.length)return;
+          const list=add(target,'ul','');
+          for(const [label,number] of entries)add(list,'li',label+': '+fmt.format(number));
+        };
+        addCounts(container,dispatchEntries);
+        if(progressNode){
+          progressNode.replaceChildren();
+          addCounts(progressNode,progressEntries);
+          add(progressNode,'p',source||'Estado de entregas no disponible.');
+        }
       };
       const requestJM=()=>{
         if(!mayReadJM()||state.inFlight||state.jm)return;
@@ -104,8 +114,8 @@
           if(!state.jm){requestJM();return;}
           const s=state.jm.summary;
           paint(s.groups?'Despachos programados para hoy':'Sin despachos programados para hoy',
-            [['Paradas programadas',s.groups],...(state.jm.control?[['Paradas con entrega parcial',s.partial]]:[]),
-             ...(s.unknown?[['Paradas por confirmar o verificar',s.unknown]]:[])],
+            (s.groups?[['Paradas programadas',s.groups]]:[]),
+            [...(state.jm.control?[['Paradas con entrega parcial',s.partial]]:[]), ...(s.unknown?[['Paradas por confirmar o verificar',s.unknown]]:[])],
             (state.jm.control?'Último control SAP: '+state.jm.control:'Sin control diario confirmado; no se puede confirmar el estado de entrega.')+' · Consultado a las '+state.jm.observed+'.');
           return;
         }
@@ -119,13 +129,18 @@
         const s=summarizeRD(APP.rutas,dateText());
         const control=APP.controlLoaded&&APP.controlFecha;
         paint(s.groups?'Despachos programados para hoy':'Sin despachos programados para hoy',
-          [['Grupos de entrega programados',s.groups],...(control?[['Rutas con entrega parcial',s.partial]]:[]),
-           ...(s.unknown?[['Grupos por confirmar o verificar',s.unknown]]:[])],
+          (s.groups?[['Grupos de entrega programados',s.groups]]:[]),
+          [...(control?[['Rutas con entrega parcial',s.partial]]:[]), ...(s.unknown?[['Grupos por confirmar o verificar',s.unknown]]:[])],
           control?'Último control SAP: '+control:'Sin control diario confirmado; no se puede confirmar el estado de entrega.');
       };
       const reset=()=>{state.generation++;state.jm=null;state.inFlight=false;};
       state.refresh=render;
       state.reset=reset;
+      let observedDay=dateText();
+      state.dateTimer=setInterval(()=>{
+        const currentDay=dateText();
+        if(currentDay!==observedDay){observedDay=currentDay;render();}
+      },60000);
       if(typeof MutationObserver==='function'){
         const header=document.getElementById('appHeader');
         if(header){
@@ -144,7 +159,7 @@
   function unmount(container) {
     const state=instances.get(container);
     if(!state)return;
-    state.reset();state.observer?.disconnect();
+    state.reset();state.observer?.disconnect();clearInterval(state.dateTimer);
     instances.delete(container);
     container.replaceChildren();
   }

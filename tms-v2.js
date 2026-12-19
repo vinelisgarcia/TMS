@@ -357,17 +357,20 @@
     APP.selectedCalendarGroups = [...current];
   }
 
-  function getSelectedGroups() {
-    const keys = new Set(APP.selectedCalendarGroups || []);
-    if (!keys.size) return [];
+  function getSelectedGroups(keys = APP.selectedCalendarGroups || []) {
+    const keySet = new Set(keys);
+    if (!keySet.size) return [];
     const matches = [];
-    Object.keys(APP.rutas || {}).forEach(fecha => {
-      Object.keys(APP.rutas[fecha] || {}).forEach(camion => {
+    const search = calendarSearch();
+    const month = APP.calMeses?.[APP.calMesIdx];
+    const dates = new Set((month?.semanas || []).filter(week => calendarOpenWeeks.has(week.key)).flatMap(week => week.dias));
+    for (const fecha of dates) {
+      for (const camion of Object.keys(APP.rutas[fecha] || {})) {
         (APP.rutas[fecha][camion] || []).forEach(group => {
-          if (keys.has(getGroupSelectionKey(group))) matches.push({ fecha, camion, group });
+          if (keySet.has(getGroupSelectionKey(group)) && calendarMatchesSearch(group, search)) matches.push({fecha, camion, group});
         });
-      });
-    });
+      }
+    }
     return matches;
   }
 
@@ -1791,21 +1794,80 @@
       .replace(/^\w/, char => char.toUpperCase());
   }
 
+  // Calendar scope is UI only. A Monday is the same week even when reached from two months.
+  const calendarWeekPreference = new Map();
+  let calendarOpenWeeks = new Set();
+  let calendarSelectionNotice = '';
+
+  function calendarSearch() {
+    return text(document.getElementById('calSearch')?.value).toLowerCase();
+  }
+
+  function calendarMatchesSearch(group, search) {
+    return !search || [group.nombre, group.codigo, group.pedidoCliente, group.zona]
+      .some(value => text(value).toLowerCase().includes(search));
+  }
+
+  function getCalendarWeekLabel(fechaStr) {
+    const [day, month, year] = fechaStr.split('/').map(Number);
+    const thursday = new Date(Date.UTC(year, month - 1, day + 3));
+    const isoYear = thursday.getUTCFullYear();
+    const isoWeek = Math.ceil((1 + (thursday - Date.UTC(isoYear, 0, 1)) / 86400000) / 7);
+    return `Semana ${isoWeek} · ${isoYear}`;
+  }
+
+  function getCalendarWeekRange(week) {
+    const dates = week.dias;
+    const start = fechaToDate(dates[0] || week.key);
+    const end = fechaToDate(dates[dates.length - 1] || week.key);
+    const fmt = (date, options) => new Intl.DateTimeFormat('es-DO', options).format(date);
+    const sameMonth = start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth();
+    const left = sameMonth ? start.getDate() : fmt(start, start.getFullYear() === end.getFullYear()
+      ? { day:'numeric', month:'short' } : { day:'numeric', month:'short', year:'numeric' });
+    return `${left}–${fmt(end, { day:'numeric', month:'short', year:'numeric' })}`;
+  }
+
   function buildCalendarMonths(semanas) {
     const map = new Map();
     semanas.forEach((semana, index) => {
-      const key = getCalendarMonthKey(semana.dias[0] || semana.key);
-      if (!map.has(key)) {
-        map.set(key, {
-          key,
-          label: getCalendarMonthLabel(semana.dias[0] || semana.key),
-          semanas: [],
-          firstSemanaIdx: index
-        });
+      const monday = fechaToDate(semana.key);
+      // Make even an unbooked spillover day discoverable from its own month.
+      for (let offset = 0; offset < 7; offset++) {
+        const date = new Date(monday.getTime());
+        date.setDate(date.getDate() + offset);
+        const dateStr = fechaToStr(date);
+        const key = getCalendarMonthKey(dateStr);
+        if (!map.has(key)) {
+          map.set(key, { key, label:getCalendarMonthLabel(dateStr), semanas:[], firstSemanaIdx:index });
+        }
+        const month = map.get(key);
+        if (!month.semanas.some(week => week.key === semana.key)) month.semanas.push(semana);
       }
-      map.get(key).semanas.push({ ...semana, absoluteIndex: index });
     });
+    const now = new Date();
+    const current = new Date(now.getFullYear(), now.getMonth(), 1);
+    const neighbors = [new Date(current.getFullYear(), current.getMonth() - 12, 1), new Date(current.getFullYear(), current.getMonth() + 12, 1)];
+    const sorted = [...map.keys()].sort();
+    if (sorted.length) {
+      const inMonth = key => new Date(Number(key.slice(0, 4)), Number(key.slice(5)) - 1, 1);
+      if (inMonth(sorted[0]) < neighbors[0]) neighbors[0] = inMonth(sorted[0]);
+      if (inMonth(sorted.at(-1)) > neighbors[1]) neighbors[1] = inMonth(sorted.at(-1));
+    }
+    for (const cursor = neighbors[0]; cursor <= neighbors[1]; cursor.setMonth(cursor.getMonth() + 1)) {
+      const date = fechaToStr(cursor), key = getCalendarMonthKey(date);
+      if (!map.has(key)) map.set(key, { key, label:getCalendarMonthLabel(date), semanas:[], firstSemanaIdx:0 });
+    }
     return [...map.values()].sort((a, b) => a.key.localeCompare(b.key));
+  }
+
+  function visibleCalendarLane(fecha, camion, search = calendarSearch()) {
+    if (!(APP.calMeses?.[APP.calMesIdx]?.semanas || []).some(week =>
+      calendarOpenWeeks.has(week.key) && week.dias.includes(fecha))) return [];
+    return (APP.rutas[fecha]?.[camion] || []).filter(group => calendarMatchesSearch(group, search));
+  }
+
+  function moveScopeLabel(groups) {
+    return groups.map(group => [group.nombre || group.codigo, group.fecha, getTruckLabel(group.camion)].filter(Boolean).join(' · ')).join('; ');
   }
 
   window.buildCalStructure = function buildCalStructureV2() {
@@ -1838,7 +1900,8 @@
     APP.calMeses = buildCalendarMonths(APP.calSemanas || []);
     if (APP.calMeses.length) {
       const preservedIdx = prevMonthKey ? APP.calMeses.findIndex(month => month.key === prevMonthKey) : -1;
-      APP.calMesIdx = preservedIdx >= 0 ? preservedIdx : Math.min(APP.calMesIdx || 0, APP.calMeses.length - 1);
+      const currentIdx = APP.calMeses.findIndex(month => month.key === getCalendarMonthKey(fechaToStr(new Date())));
+      APP.calMesIdx = preservedIdx >= 0 ? preservedIdx : Math.max(0, currentIdx);
       APP.calSemanaIdx = APP.calMeses[APP.calMesIdx].firstSemanaIdx || 0;
     } else {
       APP.calMesIdx = 0;
@@ -2156,33 +2219,46 @@
 
   window.renderCalendario = function renderCalendarioV2() {
     const calContainer = document.getElementById('calContainer');
-    const calMesNav = document.getElementById('calMesNav');
-    const calMesLabel = document.getElementById('calMesActualLabel');
-    if (!calContainer || !calMesNav || !calMesLabel) return;
-
-    if (!APP.calMeses || !APP.calMeses.length) APP.calMeses = buildCalendarMonths(APP.calSemanas || []);
-    if (!APP.calSemanas || !APP.calSemanas.length || !APP.calMeses.length) {
+    const picker = document.getElementById('calMesPicker');
+    if (!calContainer || !picker) return;
+    if (!APP.calMeses || !APP.calMeses.length) {
+      APP.calMeses = buildCalendarMonths(APP.calSemanas || []);
+      APP.calMesIdx = Math.max(0, APP.calMeses.findIndex(month => month.key === getCalendarMonthKey(fechaToStr(new Date()))));
+    }
+    if (APP.calMesIdx >= APP.calMeses.length) APP.calMesIdx = Math.max(APP.calMeses.length - 1, 0);
+    const currentMonth = APP.calMeses[APP.calMesIdx];
+    const prevBtn = document.getElementById('calMesAnterior');
+    const nextBtn = document.getElementById('calMesSiguiente');
+    const monthOptions = APP.calMeses.map(month =>
+      `<option value="${month.key}">${escapeHtml(month.label)}</option>`
+    ).join('') || '<option value="">Sin meses</option>';
+    if (picker.dataset.options !== monthOptions) {
+      picker.innerHTML = monthOptions;
+      picker.dataset.options = monthOptions;
+    }
+    picker.value = currentMonth?.key || '';
+    picker.disabled = !currentMonth;
+    prevBtn.disabled = !currentMonth || APP.calMesIdx <= 0;
+    nextBtn.disabled = !currentMonth || APP.calMesIdx >= APP.calMeses.length - 1;
+    if (!currentMonth) {
+      calendarOpenWeeks.clear();
+      clearCalendarSelection();
       document.getElementById('calendarDispatchDialog')?.close();
       calContainer.innerHTML = '<div class="empty-state"><div class="empty-icon">📅</div><p>Importa una planificación para comenzar.</p></div>';
-      calMesNav.innerHTML = '';
-      calMesLabel.textContent = '—';
       window.renderQueueSemana();
       return;
     }
 
-    if (APP.calMesIdx >= APP.calMeses.length) APP.calMesIdx = Math.max(APP.calMeses.length - 1, 0);
-    const currentMonth = APP.calMeses[APP.calMesIdx];
     APP.calSemanaIdx = currentMonth.firstSemanaIdx || 0;
-    calMesLabel.textContent = currentMonth.label;
-    calMesNav.innerHTML = '<span class="calendar-month-label">Mes:</span>' + APP.calMeses.map((month, index) =>
-      `<button class="filter-btn month-filter ${index === APP.calMesIdx ? 'active' : ''}" onclick="APP.calMesIdx=${index};renderCalendario()">${month.label}</button>`
-    ).join('');
-
-    const search = text((document.getElementById('calSearch') || {}).value).toLowerCase();
-    const selectedCount = (APP.selectedCalendarGroups || []).length;
+    calendarOpenWeeks = new Set(currentMonth.semanas.filter((week, index) => calendarWeekPreference.get(week.key) ?? (index === 0)).map(week => week.key));
+    const search = calendarSearch();
+    const previousSelectionCount = (APP.selectedCalendarGroups || []).length;
+    APP.selectedCalendarGroups = [...new Set(getSelectedGroups().map(match => getGroupSelectionKey(match.group)))];
+    const selectedCount = APP.selectedCalendarGroups.length;
+    if (selectedCount < previousSelectionCount) calendarSelectionNotice = 'Se quitaron las selecciones que ya no están visibles.';
     const html = [`
       <div class="calendar-topbar">
-        <div style="font-size:13px;color:var(--muted);font-weight:700;">Mes visible: ${currentMonth.label}</div>
+        <small class="calendar-selection-notice" role="status">${escapeHtml(calendarSelectionNotice)}</small>
         <div class="calendar-selection-bar">
           <span id="calSelectionSummary" class="badge badge-warn">${selectedCount} seleccionados</span>
           <button id="moveSelectedBtn" class="btn btn-outline btn-sm" onclick="abrirMoveSelectedModal()" ${selectedCount ? '' : 'disabled'}>Mover seleccionados</button>
@@ -2191,11 +2267,20 @@
       </div>
     `];
 
+    if (!currentMonth.semanas.length) html.push('<div class="empty-state"><p>No hay despachos programados para este mes.</p></div>');
     const calendarTransitIndex = TMSDomain.indexTransit(APP.transitMaterials);
     currentMonth.semanas.forEach((semana, weekIndex) => {
-      html.push(`<section class="cal-month-section">
-        <div class="cal-week-title"><div class="calendar-week-date"><strong>Semana ${weekIndex + 1}</strong><span>${escapeHtml(semana.nombre)}</span></div><button type="button" class="calendar-week-png" onclick="exportarSemanaCalendarioPNG(${weekIndex},this)" aria-label="Exportar semana ${weekIndex + 1} en PNG">Exportar PNG</button></div>
-        <div class="cal-semana">`);
+      const expanded = calendarOpenWeeks.has(semana.key);
+      const weekLabel = getCalendarWeekLabel(semana.key);
+      html.push(`<section class="cal-month-section ${expanded ? 'calendar-week-open' : 'calendar-week-closed'}">
+        <div class="cal-week-title">
+          <button type="button" class="calendar-week-toggle" id="calWeekToggle${weekIndex}" aria-expanded="${expanded}" aria-controls="calWeekBody${weekIndex}" onclick="toggleCalendarWeek(${weekIndex})">
+            <span class="calendar-fold-sign" aria-hidden="true">${expanded ? '−' : '+'}</span><strong>${weekLabel}</strong><span>${escapeHtml(getCalendarWeekRange(semana))}</span>
+          </button>
+          <button type="button" class="calendar-week-png" onclick="exportarSemanaCalendarioPNG(${weekIndex},this)" aria-label="Exportar ruta de la semana: ${weekLabel}">Exportar ruta de la semana</button>
+        </div>
+        <div class="cal-semana" id="calWeekBody${weekIndex}" ${expanded ? '' : 'hidden'}>`);
+      if (!expanded) { html.push('</div></section>'); return; }
       semana.dias.forEach(fecha => {
         const isHol = isHoliday(fecha);
         const dayRoutes = APP.rutas[fecha] || {};
@@ -2210,11 +2295,7 @@
         activeTrucks.forEach(camion => {
           const truckClass = camion === 'CAMION 1' ? 'ch-c1' : camion === 'CAMION 2' ? 'ch-c2' : camion === 'CAMION 3' ? 'ch-alm' : 'ch-alm';
           const cardClass = camion === 'CAMION 1' ? 'cal-card-c1' : camion === 'CAMION 2' ? 'cal-card-c2' : 'cal-card-alm';
-          const groups = (dayRoutes[camion] || []).filter(group => {
-            if (!search) return true;
-            return [group.nombre, group.codigo, group.pedidoCliente, group.zona]
-              .some(value => text(value).toLowerCase().includes(search));
-          });
+          const groups = (dayRoutes[camion] || []).filter(group => calendarMatchesSearch(group, search));
           const load = getTruckLoadSummary(groups);
           const loadText = `Carga: ${formatLoadQty(load.total)} uds · Valor transportado: ${formatMonto(load.valorTransportado)}${load.solicitudes ? ` · Sol: ${formatLoadQty(load.solicitudes)} uds · Valor sol: ${formatMonto(load.montoSolicitudes)}` : ''}`;
           const laneSelection = getCalendarLaneSelectionState(groups);
@@ -2225,7 +2306,7 @@
             <span class="cal-carril-header ${truckClass}">
               <span class="cal-carril-title">
                 <span>${getTruckLabel(camion)} ${groups.length ? '(' + groups.length + ')' : ''}${load.rutas.length ? ` · ${load.rutas.join(', ')}` : ''}</span>
-                ${laneSelection.total ? `<button class="calendar-lane-select" onclick="toggleSeleccionCarrilCalendario('${jsString(fecha)}','${jsString(camion)}', event)">${laneSelection.allSelected ? 'Quitar todo' : 'Seleccionar todo'}</button>` : ''}
+                ${laneSelection.total ? `<label class="calendar-lane-select calendar-lane-check" title="Seleccionar pedidos visibles de ${escapeHtml(getTruckLabel(camion))}"><input type="checkbox" data-calendar-scope-control data-lane-mixed="${laneSelection.selected > 0 && !laneSelection.allSelected}" aria-label="Seleccionar todo lo visible en ${escapeHtml(getTruckLabel(camion))} el ${fecha}" ${laneSelection.allSelected ? 'checked' : ''} onchange="toggleSeleccionCarrilCalendario('${jsString(fecha)}','${jsString(camion)}',event)"><span>Seleccionar todo</span></label>` : ''}
               </span>
               <small class="calendar-load-full">${loadText}</small><small class="calendar-load-compact">${formatLoadQty(load.total)} uds · ${formatMonto(load.valorTransportado)}</small>
             </span>`);
@@ -2239,11 +2320,11 @@
               onclick="if(!event.target.closest('button,input,label,select,a,textarea')){${openDispatch}}"
               onkeydown="if(event.target===this &amp;&amp; (event.key==='Enter'||event.key===' ')){event.preventDefault();${openDispatch}}"
               ondragstart="onDragStartCal(event,'${fecha}','${camion}',${realIdx})"
-              ondragend="this.classList.remove('dragging')"
+              ondragend="APP.dragCliente=null;this.classList.remove('dragging')"
               style="${group.alertas.length ? 'border:1px solid #ef4444;' : ''}">
               <div class="cal-card-topline">
                 <label class="cal-card-check">
-                  <input type="checkbox" aria-label="Seleccionar ${escapeHtml(group.nombre)}" ${selected ? 'checked' : ''} onclick="toggleSeleccionCalendario('${fecha}','${camion}',${realIdx}, event)">
+                  <input type="checkbox" data-calendar-scope-control aria-label="Seleccionar ${escapeHtml(group.nombre)}" ${selected ? 'checked' : ''} onclick="toggleSeleccionCalendario('${fecha}','${camion}',${realIdx}, event)">
                   <span>Selec.</span>
                 </label>
                 <span class="badge ${selected ? 'badge-primary' : 'badge-outline'}">${selected ? 'Lote' : 'Individual'}</span>
@@ -2269,18 +2350,42 @@
       html.push('</div></section>');
     });
 
+    const focused = document.activeElement;
+    const focusId = focused?.id;
+    const focusLabel = focused?.matches?.('[data-calendar-scope-control]') ? focused.getAttribute('aria-label') : null;
+    const restoreScopeFocus = calContainer.contains(focused);
     calContainer.innerHTML = html.join('');
+    calContainer.querySelectorAll('[data-lane-mixed="true"]').forEach(input => { input.indeterminate = true; });
+    if (restoreScopeFocus && focusId) document.getElementById(focusId)?.focus();
+    if (restoreScopeFocus && focusLabel) Array.from(calContainer.querySelectorAll('[data-calendar-scope-control]'))
+      .find(input => input.getAttribute('aria-label') === focusLabel)?.focus();
     renderCalendarDispatchDetail();
     syncCalendarToolbarState();
     window.renderQueueSemana();
   };
 
-  window.navCalMes = function navCalMesV2(delta) {
-    if (!APP.calMeses || !APP.calMeses.length) return;
-    APP.calMesIdx = Math.max(0, Math.min(APP.calMeses.length - 1, (APP.calMesIdx || 0) + delta));
+  window.toggleCalendarWeek = function toggleCalendarWeek(index) {
+    const week = APP.calMeses?.[APP.calMesIdx]?.semanas?.[index];
+    if (!week) return;
+    calendarSelectionNotice = '';
+    calendarWeekPreference.set(week.key, !calendarOpenWeeks.has(week.key));
     renderCalendario();
   };
 
+  window.selectCalendarMonth = function selectCalendarMonth(key) {
+    const next = APP.calMeses?.findIndex(month => month.key === key);
+    if (next == null || next < 0 || next === APP.calMesIdx) return;
+    calendarSelectionNotice = APP.selectedCalendarGroups?.length ? 'Se limpió la selección al cambiar de mes.' : '';
+    clearCalendarSelection();
+    APP.calMesIdx = next;
+    renderCalendario();
+  };
+
+  window.navCalMes = function navCalMesV2(delta) {
+    if (!APP.calMeses?.length) return;
+    const next = Math.max(0, Math.min(APP.calMeses.length - 1, (APP.calMesIdx || 0) + delta));
+    selectCalendarMonth(APP.calMeses[next].key);
+  };
 
   function applyClientRouteToLineItems(codigo, routeName) {
     const code = text(codigo);
@@ -2588,11 +2693,29 @@
   };
 
   function getCalendarGroupsToMove(group) {
-    const selectedKeys = new Set(APP.selectedCalendarGroups || []);
+    const selectedGroups = getSelectedGroups().map(match => match.group);
     const groupKey = getGroupSelectionKey(group);
-    const multiMove = selectedKeys.has(groupKey) && selectedKeys.size > 1;
-    return multiMove ? getSelectedGroups().map(match => match.group) : [group];
+    return selectedGroups.some(candidate => getGroupSelectionKey(candidate) === groupKey) ? selectedGroups : [group];
   }
+
+  function resolveCalendarMove(fecha, camion, idx, capturedKeys) {
+    if (!hasPermission('calendario','editar')) return [];
+    const group = getGroupByRouteRef(fecha, camion, idx);
+    if (!group || !visibleCalendarLane(fecha, camion).includes(group)) return [];
+    if (!capturedKeys) return getCalendarGroupsToMove(group);
+    const anchor = getGroupSelectionKey(group);
+    if (!capturedKeys.includes(anchor)) return [];
+    if (capturedKeys.length === 1) return [group];
+    const matches = getSelectedGroups(capturedKeys).map(match => match.group);
+    return matches.length === capturedKeys.length ? matches : [];
+  }
+
+  window.confirmarArrastreCalendario = function confirmarArrastreCalendario(fecha, camion, idx, nuevaFecha, nuevoCamion) {
+    const groups = resolveCalendarMove(fecha, camion, idx);
+    if (!groups.length) return;
+    if (!window.confirm(`Mover ${groups.length} ${groups.length === 1 ? 'pedido' : 'pedidos'} a ${nuevaFecha} · ${getTruckLabel(nuevoCamion)}?\n\n${moveScopeLabel(groups)}`)) return;
+    moverCliente(fecha, camion, idx, nuevaFecha, nuevoCamion, groups.map(getGroupSelectionKey));
+  };
 
   function splitAndMovePendingLine(item, nuevaFecha, nuevoCamion) {
     const requested = num(item.cantidadSolicitada);
@@ -2635,12 +2758,12 @@
     item.fechaActualizacion = nowIso();
   }
 
-  window.moverCliente = function moverClienteV2(fecha, camion, idx, nuevaFecha, nuevoCamion) {
-    const group = getGroupByRouteRef(fecha, camion, idx);
-    if (!group) return;
+  window.moverCliente = function moverClienteV2(fecha, camion, idx, nuevaFecha, nuevoCamion, capturedKeys) {
+    const groups = resolveCalendarMove(fecha, camion, idx, capturedKeys);
+    if (!groups.length) { alert('Cambió la selección visible. Vuelve a abrir el movimiento.'); return; }
     pushUndoState('mover pedido de ruta');
     const itemsToMove = [];
-    getCalendarGroupsToMove(group).forEach(currentGroup => {
+    groups.forEach(currentGroup => {
       (currentGroup.items || []).forEach(item => {
         if (APP.lineItems.includes(item) && !itemsToMove.includes(item)) itemsToMove.push(item);
       });
@@ -2682,8 +2805,10 @@
   window.abrirMoveModal = function abrirMoveModalV2(fecha, camion, idx) {
     const group = getGroupByRouteRef(fecha, camion, idx);
     if (!group) return;
-    APP.moveCliente = { fecha, cam: camion, idx, reportGroupId: group.id };
-    document.getElementById('moveModalClienteNombre').textContent = `${group.nombre} · Pedido ${group.pedidoCliente}`;
+    const groups = resolveCalendarMove(fecha, camion, idx);
+    if (!groups.length) return;
+    APP.moveCliente = { fecha, cam: camion, idx, reportGroupId: group.id, selectedKeys: groups.map(getGroupSelectionKey) };
+    document.getElementById('moveModalClienteNombre').textContent = groups.length > 1 ? `${groups.length} pedidos: ${moveScopeLabel(groups)}` : `${group.nombre} · Pedido ${group.pedidoCliente}`;
     const dates = buildMoveDateOptions(group.items[0], fecha);
     setMoveDateInput(dates, fecha);
     syncMoveOptions();
@@ -2696,12 +2821,12 @@
     if (!selectedGroups.length) return alert('Selecciona al menos un pedido del calendario.');
     const [{ fecha, camion, group }] = selectedGroups;
     APP.moveCliente = {
-      selectedKeys: [...new Set(APP.selectedCalendarGroups || [])],
+      selectedKeys: selectedGroups.map(match => getGroupSelectionKey(match.group)),
       fecha,
       cam: camion,
       idx: (APP.rutas[fecha] && APP.rutas[fecha][camion] ? APP.rutas[fecha][camion].indexOf(group) : 0)
     };
-    document.getElementById('moveModalClienteNombre').textContent = `${selectedGroups.length} pedidos seleccionados`;
+    document.getElementById('moveModalClienteNombre').textContent = `${selectedGroups.length} ${selectedGroups.length === 1 ? 'pedido' : 'pedidos'}: ${moveScopeLabel(selectedGroups.map(match => match.group))}`;
     const dates = buildMoveDateOptions(group.items[0], fecha);
     setMoveDateInput(dates, fecha);
     syncMoveOptions();
@@ -2740,24 +2865,24 @@
       event.stopPropagation();
     }
     const group = getGroupByRouteRef(fecha, camion, idx);
-    if (!group) return;
+    if (!group || !visibleCalendarLane(fecha, camion).includes(group)) return;
+    calendarSelectionNotice = '';
     toggleCalendarSelection(group);
     renderCalendario();
   };
 
   window.toggleSeleccionCarrilCalendario = function toggleSeleccionCarrilCalendarioV2(fecha, camion, event) {
-    if (event) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-    const groups = (APP.rutas[fecha] && APP.rutas[fecha][camion]) || [];
+    event?.stopPropagation();
+    const groups = visibleCalendarLane(fecha, camion);
     if (!groups.length) return;
+    calendarSelectionNotice = '';
     const state = getCalendarLaneSelectionState(groups);
     groups.forEach(group => toggleCalendarSelection(group, !state.allSelected));
     renderCalendario();
   };
 
   window.limpiarSeleccionCalendario = function limpiarSeleccionCalendarioV2() {
+    calendarSelectionNotice = '';
     clearCalendarSelection();
     renderCalendario();
   };
@@ -2784,7 +2909,7 @@
       asignarQueueACalendario(moveState.queueIdx, nuevaFecha, nuevoCamion);
       return;
     }
-    moverCliente(moveState.fecha, moveState.cam, moveState.idx, nuevaFecha, nuevoCamion);
+    moverCliente(moveState.fecha, moveState.cam, moveState.idx, nuevaFecha, nuevoCamion, moveState.selectedKeys);
   };
 
   function loadScriptOnce(src) {
@@ -3111,6 +3236,7 @@
     const search = text((document.getElementById('calSearch') || {}).value).toLowerCase();
     const departures = [];
     (month ? month.semanas : []).forEach(week => week.dias.forEach(date => {
+      if (getCalendarMonthKey(date) !== month.key) return;
       const day = APP.rutas[date] || {};
       getTruckOptions().forEach(truck => {
         const trips = new Map();
@@ -5732,7 +5858,7 @@
     const control = event.target;
     if (!control || !control.matches || !control.matches('input,textarea,select')) return;
     // Bitácora uses its own draft guard and shared endpoint.
-    if (control.closest('#tmsIncidentLogMount')) return;
+    if (control.closest('#tmsIncidentLogMount') || control.id === 'calMesPicker' || control.matches('[data-calendar-scope-control]')) return;
     if ((!control.closest('#mainLayout') && !control.closest('#calendarDayNoteDialog, #transitEtaDialog, #transitNoteDialog')) || control.closest('#inventario, #showroom, [data-jm-transit]') || control.closest('#packingMiami, #auditoriaSistema, #eur1')) return;
     if (control.type === 'search' || control.id === 'tmsOperationCountry' || /search|filter|groupmode|^mobileModule|^rolePermissionSelect$|^prio(Date|PeriodFrom|PeriodTo)$|^(auditCost|incident|commercial|prio)(From|To)$/i.test(control.id || '') || control.classList.contains('search-input')) return;
     // Default to preserving editable controls, including id-less checkboxes,
@@ -6037,14 +6163,16 @@
 
 
   function initCalendarActions() {
-    const toolbar = document.querySelector('#calendario .view-toolbar');
+    const toolbar = document.getElementById('dispatchToolbarDO');
     if (!toolbar || document.getElementById('addTruckBtn')) return;
-    toolbar.classList.add('calendar-toolbar');
     const button = document.createElement('button');
     button.id = 'addTruckBtn';
+    button.type = 'button';
     button.className = 'btn btn-outline btn-sm';
-    const syncButton = () => { button.textContent = APP.camionExtraEnabled ? 'Quitar camión adicional' : 'Agregar camión adicional'; };
+    const syncButton = () => { button.textContent = APP.camionExtraEnabled ? '− Camión' : '+ Camión'; button.title = APP.camionExtraEnabled ? 'Quitar camión adicional' : 'Agregar camión adicional'; button.setAttribute('aria-label',button.title); };
     button.onclick = function () {
+      if (!hasPermission('calendario','editar')) return;
+      if (APP.camionExtraEnabled && APP.lineItems.some(item => item.camionAsignado === 'CAMION 3') && !window.confirm('Quitar el camión adicional y reasignar sus pedidos?')) return;
       pushUndoState(APP.camionExtraEnabled ? 'quitar camión adicional' : 'agregar camión adicional');
       APP.camionExtraEnabled = !APP.camionExtraEnabled;
       if (!APP.camionExtraEnabled) {
@@ -6431,6 +6559,56 @@
         flex-wrap:wrap;
       }
       .calendar-selection-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+      #calendario .dispatch-calendar-heading .view-title { margin-bottom: 0; }
+      #calendario .dispatch-calendar-heading .country-local { margin:4px 0 14px; padding:0; border:0; background:none; color:var(--muted); letter-spacing:0; font-size:13px; }
+      #calendario .dispatch-calendar-toolbar {
+        min-width:0; padding:11px 12px; display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px;
+        margin-bottom:12px; overflow:visible;
+      }
+      #calendario .dispatch-calendar-toolbar [hidden], #calendario .cal-semana[hidden] { display:none !important; }
+      #calendario #dispatchCountryTabs { margin:0; padding:0 9px 0 0; border:0; border-right:1px solid var(--border); border-radius:0; background:none; }
+      #dispatchToolbarDO, #dispatchToolbarJM { display:flex; flex:1 1 510px; flex-wrap:wrap; gap:7px; align-items:center; margin:0; min-width:0; }
+      #dispatchToolbarDO #calSearch, #dispatchToolbarJM #jmCalSearch { flex:1 0 135px; min-width:0; width:auto; margin:0; }
+      #dispatchToolbarDO .calendar-month-controls, #dispatchToolbarJM .calendar-month-controls { display:flex; gap:4px; align-items:center; }
+      #calMesPicker, #jmCalMonth { max-width:100%; min-width:0; font-family:inherit; }
+      #calendario .dispatch-calendar-toolbar .calendar-toolbar-menu { position:relative; }
+      #calendario .dispatch-calendar-toolbar .calendar-toolbar-menu summary { list-style:none; cursor:pointer; }
+      #calendario .dispatch-calendar-toolbar .calendar-toolbar-menu summary::-webkit-details-marker { display:none; }
+      #calendario .dispatch-calendar-toolbar .calendar-toolbar-menu summary::after { content:' ▾'; margin-left:4px; }
+      #calendario .dispatch-calendar-toolbar .calendar-toolbar-menu > div {
+        position:absolute; right:0; z-index:5; top:calc(100% + 5px); min-width:130px;
+        padding:6px; border:1px solid var(--border); border-radius:9px; background:var(--surface,#fff);
+        box-shadow:var(--shadow-sm); display:grid; gap:4px;
+      }
+      #calendario .dispatch-calendar-toolbar .calendar-toolbar-menu > div button { white-space:nowrap; }
+      #calendario .calendar-topbar { justify-content:flex-end; }
+      #calendario .calendar-selection-notice { margin-right:auto; color:var(--muted); font-size:12px; }
+      #calendario .calendar-selection-notice:empty { display:none; }
+      #calendario .cal-week-title { flex-direction:row; align-items:center; padding:4px 8px; gap:5px; }
+      #calendario .calendar-week-closed .cal-week-title {
+        background:var(--surface-2,#f2f6ff); color:var(--text);
+      }
+      #calendario .calendar-week-toggle {
+        border:0; background:transparent; color:inherit; font:inherit; cursor:pointer;
+        flex:1 1 auto; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px;
+        text-align:left; padding:7px 5px;
+      }
+      #calendario .calendar-week-toggle .calendar-fold-sign { font-size:18px; min-width:16px; }
+      #calendario .calendar-week-png { white-space:nowrap; }
+      #calendario .calendar-week-closed .calendar-week-png { border:1px solid var(--border); }
+      #calendario .cal-carril-title { flex-wrap:wrap; }
+      #calendario .calendar-lane-check {
+        display:inline-flex; align-items:center; align-self:center; gap:4px; min-height:20px; background:transparent;
+        border:0; padding:0; white-space:normal;
+      }
+      #calendario .calendar-lane-check input { width:15px; height:15px; margin:0; accent-color:var(--primary); cursor:pointer; }
+      @media(max-width:720px) {
+        #calendario #dispatchCountryTabs { border-right:0; }
+        #calendario .dispatch-controls { flex-basis:100%; }
+        #dispatchToolbarDO #calSearch, #dispatchToolbarJM #jmCalSearch { flex-basis:100%; }
+        #calendario .dispatch-calendar-toolbar .calendar-toolbar-menu > div { right:auto; left:0; }
+        #calendario .calendar-week-png { white-space:normal; max-width:42%; font-size:10px; }
+      }
       .calendar-month-label { font-size:13px; font-weight:700; color:var(--muted); margin-right:4px; align-self:center; }
       .month-filter { border-radius:12px; padding:8px 16px; font-size:13px; }
       .cal-month-section { margin-bottom:18px; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface, #fff); box-shadow:var(--shadow-sm, 0 1px 2px rgba(15,23,42,0.05)); }
