@@ -66,6 +66,7 @@
     ['dispatch','Despachos','#hoyDispatchHeading'],
     ['top','Top 10','#hoyBalancesHeading'],
     ['stock','Inventario','#hoyInventoryHeading'],
+    ['imports','Importaciones','#hoyImportsHeading'],
     ['incidents','Bitácora','#tmsIncidentLogMount']
   ];
   let todayChoice='tasks';
@@ -81,10 +82,12 @@
     for(const [id,label,panel] of items){
       panel.dataset.mobileTodayPanel=id;
       if (!panel.id) panel.id='mobileToday-'+id;
-      const button=make('button',label);button.type='button';button.dataset.mobileToday=id;
+      const button=make('button',id==='imports'?'Import.':label);button.type='button';button.dataset.mobileToday=id;
+      if(id==='imports')button.setAttribute('aria-label',label);
       button.setAttribute('aria-controls',panel.id);button.setAttribute('aria-pressed',String(id===todayChoice));
       menu.append(button);
     }
+    menu.style.setProperty('--hoy-tab-count',items.length);
     home.querySelector('.hoy-heading').after(menu);
     home.dataset.mobileToday=todayChoice;
     menu.addEventListener('click',event=>{

@@ -101,7 +101,7 @@
  }
  const cards=(rows=ctx.rows)=>getData()?.cards(rows.filter(known))||[];
  const hasDraft=()=>loading;
- function refresh(){for(const [host,view] of [...mounted]) if(host.isConnected)render(host,view);else mounted.delete(host);}
+ function refresh(){root.dispatchEvent(new Event('tms-mx-hoy-updated'));for(const [host,view] of [...mounted]) if(host.isConnected)render(host,view);else mounted.delete(host);}
  function makePanel(title,value,note){
    const pan=n('section',null,'mx-panel');pan.append(n('h3',title));
    if(value!=null)pan.append(n('strong',value));
@@ -110,31 +110,26 @@
  function heading(title){
   const bar=n('header',null,'mx-bar');bar.append(n('h2',title),n('span','México · MX300','mx-badge'));return bar;
  }
- function renderHoy(panel){
-   panel.append(heading('Resumen operativo'));
-   panel.append(n('p','La hora local de MX300 aún no está configurada.', 'mx-note'));
-   const roll=n('div',null,'mx-panels'), q=cards(ctx.rows.filter(notScheduled));
-   const pendingOrders=new Set(q.flatMap(x=>x.orders));
-   roll.append(makePanel('Por programar',ctx.rows.length?pendingOrders.size+' pedidos':null,ctx.rows.length?q.length+' fichas por cliente de MX300.':'Aún no se ha cargado un reporte de México.'),
-      makePanel('Despachos del día',null,'Pendiente de zona horaria. Consulta fechas concretas en Calendario.'),
-      makePanel('Importaciones',ctx.imports.length?ctx.imports.length+' embarques revisados':null,ctx.imports.length?'Embarques registrados para México.':'Sin listado documentado de México.'));
-   panel.append(roll,refreshButton('routes','imports'));
-   const p=makePanel('Pendientes de despacho',null,ctx.rows.length?'Fuente: reporte SAP '+dateFormat(ctx.exportDate)+'. Sin fechas de salida en el archivo.':'Carga un reporte para ver sus pendientes por cliente.');
-   if(q.length){
-    const clients=new Map();
-    for(const c of q){
-     const key=c.customerId.toUpperCase(), row=clients.get(key)||{name:c.customer,cents:0};
+ function hoySnapshot(){
+   if(!canAccess()||root.TMSCountryContext?.get()!==MK)return null;
+   const groups=states.routes==='ready'?cards(ctx.rows.filter(notScheduled)):[];
+   const clients=new Map();
+   for(const c of groups){
+     const key=c.customerId.toUpperCase(),row=clients.get(key)||{name:c.customer,cents:0};
      if(Number.isSafeInteger(c.confirmedPendingMxnCents)&&c.confirmedPendingMxnCents>0)row.cents+=c.confirmedPendingMxnCents;
      clients.set(key,row);
-    }
-    const rank=[...clients.values()].filter(x=>Number.isSafeInteger(x.cents)&&x.cents>0).sort((a,b)=>b.cents-a.cents).slice(0,10);
-    if(rank.length){
-     p.append(n('p','Top 10 por importe SAP confirmado no entregado, solo MXN explícito.', 'mx-note'));
-     const peso=new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',currencyDisplay:'code'});
-     p.append(table(['Cliente','Importe confirmado no entregado'],rank.map(r=>[r.name,peso.format(r.cents/100)])));
-    }else p.append(table(['Cliente','Pedidos','Líneas pendientes'],q.slice(0,10).map(c=>[c.customer,c.orders.length,c.pendingLines])));
    }
-   panel.append(p);
+   const money=new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',currencyDisplay:'code'});
+   const ranking=[...clients.values()].filter(x=>Number.isSafeInteger(x.cents)&&x.cents>0)
+     .sort((a,b)=>b.cents-a.cents).slice(0,10).map(x=>({name:x.name,amount:money.format(x.cents/100)}));
+   return {routes:states.routes, orders:new Set(groups.flatMap(c=>c.orders)).size, clients:groups.length, ranking,
+      imports:{status:states.imports,rows:states.imports==='ready'?ctx.imports.slice():[]},
+      transit:{status:states.transit,rows:states.transit==='ready'?ctx.transit.slice():[]}};
+ }
+ function loadHoy(){
+   if(canAccess()&&root.TMSCountryContext?.get()===MK){
+     for(const d of ['routes','imports','transit'])if(['idle','error'].includes(states[d]))void read(d);
+   }
  }
  async function updateSchedule(k,d){
    if(!canAccess()||loading||states.routes!=='ready'||!dateOK(d))return;
@@ -291,16 +286,16 @@
   host.replaceChildren();
   if(!canAccess())return;
   const panel=n('div',null,'tms-mx300');host.append(panel);
-  if(view==='hoy')renderHoy(panel);else if(view==='calendario')renderCalendar(panel);else if(view==='importaciones')renderImports(panel);else if(view==='materialesTransito')renderTransit(panel);
+  if(view==='calendario')renderCalendar(panel);else if(view==='importaciones')renderImports(panel);else if(view==='materialesTransito')renderTransit(panel);
  }
  function mount(host,{view}={}){
-   if(!host||!['hoy','calendario','importaciones','materialesTransito'].includes(view))return;
+   if(!host||!['calendario','importaciones','materialesTransito'].includes(view))return;
    mounted.set(host,view);render(host,view);
-   const ds=view==='hoy'?['routes','imports']:view==='calendario'?['routes','transit']:view==='materialesTransito'?['transit']:['imports'];
+   const ds=view==='calendario'?['routes','transit']:view==='materialesTransito'?['transit']:['imports'];
    for(const d of ds)if(states[d]==='idle')void read(d,{quiet:true});
  }
  function unmount(host){if(!host)return;mounted.delete(host);host.replaceChildren();}
- root.TMSMexicoPilot=Object.freeze({canAccess,hasDraft,mount,unmount});
+ root.TMSMexicoPilot=Object.freeze({canAccess,hasDraft,mount,unmount,hoySnapshot,loadHoy});
  root.addEventListener('DOMContentLoaded',checkAccess);
  root.addEventListener('tms-permissions-changed',checkAccess);
  root.addEventListener('focus',checkAccess);

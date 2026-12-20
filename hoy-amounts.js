@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const instances = new WeakMap();
-  const events = ['tms-dispatch-amounts-updated', 'tms-permissions-changed', 'tms-country-context-changed'];
+  const events = ['tms-dispatch-amounts-updated', 'tms-permissions-changed', 'tms-country-context-changed', 'tms-mx-hoy-updated'];
   const messages = {
     unsupported: 'No hay un ranking de montos de despacho para Jamaica.',
     restricted: 'Tu perfil no tiene acceso a estos montos.',
@@ -25,7 +25,10 @@
     instances.set(container, state);
     function render() {
       if (!container.isConnected) { unmount(container); return; }
-      const result = window.TMSAuditCore?.readHoyDispatchAmounts?.(market);
+      const mx = market === 'MX' ? window.TMSMexicoPilot?.hoySnapshot() : null;
+      const result = market === 'MX'
+        ? {status: mx?.routes === 'ready' ? 'ready' : mx?.routes === 'error' ? 'error' : mx ? 'notSynced' : 'restricted', rows:mx?.ranking}
+        : window.TMSAuditCore?.readHoyDispatchAmounts?.(market);
       const rows = result?.status === 'ready' && Array.isArray(result.rows) ? result.rows : [];
       const label = result?.status === 'ready' ? 'Sin montos pendientes para mostrar.' :
         messages[result?.status] || 'Montos no disponibles.';
@@ -48,7 +51,7 @@
         mobileName.addEventListener('click', () => window.TMSCompactMobile?.client(row.name, row.amount));
         add(li, 'strong', row.amount, 'hoy-amounts-value');
       });
-      add(container, 'p', 'Según el Dashboard de Rutas.', 'hoy-amounts-source');
+      add(container, 'p', market === 'MX' ? 'SAP · Importe confirmado no entregado (MXN).' : 'Según el Dashboard de Rutas.', 'hoy-amounts-source');
     }
     state.refresh = () => {
       if (state.queued) return;

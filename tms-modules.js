@@ -51,7 +51,7 @@
     if (routeDeepViews.has(url.searchParams.get('vista'))||mexicoImports(url.searchParams.get('vista'))) url.searchParams.delete('vista');
     if (routeDeepViews.has(url.hash.slice(1))) url.hash = '';
     if (id === 'rutas' && routeDeepViews.has(routeView) && routeView !== 'calendario' && selectedMarket!=='MX') url.searchParams.set('vista', routeView);
-    if (id==='importaciones'&&selectedMarket==='MX'&&mexicoImports(routeView))url.searchParams.set('vista',routeView);
+    if (id==='importaciones'&&mexicoImports(routeView))url.searchParams.set('vista',routeView);
     return url.pathname + url.search + url.hash;
   };
   const navKey = 'tmsModulePosition';
@@ -172,7 +172,7 @@
     const nextMarket=requestedCountry==='MX'?'MX':!countryCore()?.allowed()?'DO':
       (!isLanding(next)&&!isCountryModule(next)&&market()!=='MX'?market():requestedCountry);
     const routeChanging = next === 'rutas' && current === 'rutas' && (routeTarget(routeViewInUrl()) || 'importar') !== activeView();
-    const mexicoImportChanging=next==='importaciones'&&current===next&&nextMarket==='MX'&&(mxImportViewInUrl()||'importaciones')!==activeView();
+    const mexicoImportChanging=next==='importaciones'&&current===next&&!!mxImportViewInUrl()&&mxImportViewInUrl()!==activeView();
     if ((next !== current || nextMarket !== market() || routeChanging || mexicoImportChanging) && blocked(nextMarket) && Number.isInteger(to) && to !== position) {
       returning = true;
       history.go(position - to);
@@ -202,7 +202,7 @@
     if (!home) return;
     const profile = APP.currentUserProfile;
     const landing = profile.rol === 'Sin perfil' || profile.activo === false ? null : current;
-    const signature = [landing, String(countryCore()?.allowed() === true),String(countryCore()?.allowedFor?.('MX')===true), market(), ...(landing === 'hoy' ? ['calendario','prioridades','materialesTransito','dashboard','inventario','showroom'].map(canSee) : [])].join('|');
+    const signature = [landing,profile.authUserId||profile.auth_user_id||profile.email||'', String(countryCore()?.allowed() === true),String(countryCore()?.allowedFor?.('MX')===true), market(), ...(landing === 'hoy' ? ['calendario','prioridades','materialesTransito','importaciones','dashboard','inventario','showroom'].map(canSee) : [])].join('|');
     if (signature === homeSignature) return;
     homeSignature = signature;
     const focused = document.activeElement?.dataset?.tmsMarket;
@@ -216,17 +216,8 @@
     const selector = !countryCore()?.allowed()&&!isMexico() ? '' :
       '<div class="module-country"><span id="tmsOperationCountryLabel">País de operación</span><div class="module-country-options" role="group" aria-labelledby="tmsOperationCountryLabel">' +
       (countryCore()?.choices?.() || [['DO','República Dominicana'],['JM','Jamaica']]).map(([code,label]) => '<button type="button" data-tms-market="'+code+'" aria-pressed="'+(market()===code)+'" aria-label="'+label+'"><span class="tms-market-full">'+label+'</span><span class="tms-market-short" aria-hidden="true">'+(code==='DO'?'RD':label)+'</span></button>').join('') + '</div></div>';
-    if (landing==='hoy'&&isMexico()) {
-      home.innerHTML=selector;
-      const countryPicker=home.querySelector('.module-country');
-      const host=window.TMSMexicoShell?.build(home,'hoy',{landing:true});
-      const heading=home.querySelector('.mx300-heading > h1');
-      if (heading&&countryPicker) heading.after(countryPicker);
-      todayCleanup=()=>window.TMSMexicoShell?.unmount(host);
-      if (focused) home.querySelector('[data-tms-market="' + focused + '"]')?.focus();
-      return;
-    }
     if (landing === 'hoy') {
+      const country=market(), mexico=country==='MX', mxAllowed=countryCore()?.allowedFor('MX')===true;
       home.innerHTML = '<header class="module-home-heading hoy-heading"><h1>Hoy</h1><div class="hoy-context">' + selector
         + '<time id="tmsTodayDate"></time></div></header>'
         + '<div class="hoy-cards">'
@@ -235,40 +226,71 @@
         + '<section class="hoy-card" aria-labelledby="hoyInventoryHeading"><h2 id="hoyInventoryHeading">Diferencias de inventario</h2><div id="hoyInventorySummary" aria-live="polite"><p>Consultando diferencias…</p></div><div id="hoyInventoryLinks"></div></section>'
         + '</div>'
         + '<section class="hoy-card hoy-dispatch" aria-labelledby="hoyDispatchHeading"><div class="hoy-dispatch-heading"><h2 id="hoyDispatchHeading">Despachos de hoy</h2><div id="hoyDispatchLinks"></div></div><div id="tmsToday" aria-live="polite">Consultando los despachos…</div></section>';
+      if(mexico&&!mxAllowed){
+        home.querySelector('.hoy-cards').remove();home.querySelector('.hoy-dispatch').remove();
+        home.append(Object.assign(document.createElement('p'),{textContent:'México · MX300 no está habilitado para este perfil.'}));
+        if (focused) home.querySelector('[data-tms-market="' + focused + '"]')?.focus();
+        return;
+      }
       const container = home.querySelector('#tmsToday');
-      if (window.TMSToday?.mount) {
+      if (mexico) {
+        const date=home.querySelector('#tmsTodayDate');date.textContent='México · MX300';
+        container.textContent='Consulta una fecha en Calendario. La hora local de MX300 aún no está configurada.';
+      } else if (window.TMSToday?.mount) {
         window.TMSToday.mount(container,{
           market:market(),
           dateNode:home.querySelector('#tmsTodayDate')
         });
         todayCleanup = () => window.TMSToday?.unmount?.(container);
       } else container.textContent = 'No se pudo cargar la operación de hoy.';
-      const quick = (market() === 'JM'
+      const quick = (mexico
+        ? [['rutas','calendario','Ver calendario','hoyDispatchLinks'],['rutas','calendario','Ver pendientes en Calendario','hoyTaskLinks']]
+        : country === 'JM'
         ? [['rutas','calendario','Ver calendario','hoyDispatchLinks'],['importaciones','materialesTransito','Materiales en tránsito','hoyTaskLinks']]
         : [['rutas','calendario','Ver calendario','hoyDispatchLinks'],['rutas','prioridades','Ver prioridades','hoyTaskLinks'],
           ...(canSee('inventario')||canSee('showroom')?[['inventarios',canSee('inventario')?'inventario':'showroom','Ver inventarios','hoyInventoryLinks']]:[])])
-        .filter(([id,view]) => viewsFor(id).includes(view) && canSee(view));
+        .filter(([id,view]) => viewsFor(id).includes(view) && (mexico || canSee(view)));
       for (const [id,view,label,target] of quick) {
         const link = document.createElement('a'); link.href = moduleUrl(id,market(),view); link.dataset.tmsModule=id; link.dataset.tmsView=view; link.textContent = label;
         home.querySelector('#' + target).appendChild(link);
       }
       const widgets = [
-        ['#hoyTaskList',window.TMSHoyPriorities],
+        ['#hoyTaskList',mexico ? window.TMSHoyImports?.mxPending : window.TMSHoyPriorities],
         ['#tmsHoyAmounts',window.TMSHoyAmounts],
-        ['#hoyInventorySummary',window.TMSHoyInventory]
+        ['#hoyInventorySummary',mexico ? null : window.TMSHoyInventory]
       ].map(([selector,widget])=>[home.querySelector(selector),widget]);
       for(const [node,widget] of widgets){
         if(!widget?.mount){node.textContent='No se pudo cargar este resumen.';continue;}
         try{widget.mount(node,{market:market()});}catch(_){node.textContent='No se pudo cargar este resumen.';}
       }
+      if(mexico){
+        home.querySelector('#hoyTasksHeading').textContent='Pendientes por programar';
+        home.querySelector('#hoyInventorySummary').textContent='Sin resumen de inventario para México.';
+      }
+      const imports = document.createElement('section');
+      const canImports=mexico || canSee('importaciones'), canTransit=mexico || canSee('materialesTransito');
+      if(canImports||canTransit){
+        imports.className='hoy-card hoy-imports';imports.setAttribute('aria-labelledby','hoyImportsHeading');
+        imports.innerHTML='<h2 id="hoyImportsHeading">Importaciones</h2><div id="hoyImportsSummary" aria-live="polite"></div><div class="hoy-imports-links"></div>';
+        home.appendChild(imports);
+        window.TMSHoyImports?.mount(imports.querySelector('#hoyImportsSummary'),{country});
+        for(const [view,label,ok] of [['importaciones','Ver embarques',canImports],['materialesTransito','Ver facturas en tránsito',canTransit]]){
+          if(!ok)continue;
+          const link=document.createElement('a');link.href=moduleUrl('importaciones',country,view);
+          link.dataset.tmsModule='importaciones';link.dataset.tmsView=view;link.textContent=label;link.setAttribute('aria-label',label);
+          imports.querySelector('.hoy-imports-links').append(link);
+        }
+      }
       const log = document.createElement('div'); log.id='tmsIncidentLogMount'; home.appendChild(log);
-      window.TMSIncidentLog?.mount(log,{market:market()});
+      if(mexico){log.className='hoy-card';log.innerHTML='<h2>Bitácora de incidencias</h2><p>Sin bitácora configurada para México.</p>';}
+      else window.TMSIncidentLog?.mount(log,{market:country});
       const cleanToday = todayCleanup;
       todayCleanup = () => {
         for(const [node,widget] of widgets)widget?.unmount?.(node);
-        window.TMSIncidentLog?.unmount(log);cleanToday?.();
+        window.TMSIncidentLog?.unmount(log);window.TMSHoyImports?.unmount(imports.querySelector('#hoyImportsSummary'));cleanToday?.();
       };
       window.TMSCompactMobile?.today(home);
+      if(mexico)window.TMSMexicoPilot?.loadHoy();
       if (focused) home.querySelector('[data-tms-market="' + focused + '"]')?.focus();
       return;
     }
@@ -352,6 +374,7 @@
       initialized = true;
       const remembered = subviews.get(market() + ':' + current);
       const first = current === 'rutas' ? routeTarget(routeViewInUrl()) :
+        current==='importaciones'&&mxImportViewInUrl()&&canSee(mxImportViewInUrl())?mxImportViewInUrl():
         remembered && viewsFor(current).includes(remembered) && canSee(remembered) ? remembered :
         viewsFor(current).find(id => id !== 'importar' && id !== 'auditoriaJamaica' && canSee(id));
       if (first && first !== activeView()) window.cambiarVista(first, document.getElementById('nav-' + first));
@@ -410,7 +433,7 @@
     if (blocked()) { warnDraft(); return; }
     if (view) subviews.set(market() + ':' + next, view);
     if (next === current) { window.cambiarVista(view, document.getElementById('nav-' + view)); return; }
-    history.pushState({ ...history.state, [navKey]: ++position }, '', moduleUrl(next));
+    history.pushState({ ...history.state, [navKey]: ++position }, '', moduleUrl(next,market(),view||null));
     switchModule(next);
   }
   window.TMSRouteSubnav = id => {
