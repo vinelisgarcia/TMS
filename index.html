@@ -992,6 +992,13 @@ html { -webkit-text-size-adjust: 100%; }
 .login-btn:hover { opacity: 0.88; }
 .login-btn:disabled { opacity: 0.5; cursor: default; }
 .login-error { color: var(--danger); font-size: 13px; margin-top: 8px; text-align: center; min-height: 18px; }
+#loginScreen .login-card { padding-block: clamp(24px, 5vh, 38px) 26px; }
+#loginScreen .login-brand { display: grid; justify-items: center; gap: 9px; margin-bottom: 26px; text-align: center; }
+#loginScreen .login-brand svg { display: block; width: 42px; height: 42px; color: #16624c; }
+body.theme-dark #loginScreen .login-brand svg { color: #79cdb0; }
+#loginScreen .login-brand h1 { margin: 0; font-size: clamp(20px, 5.4vw, 27px); line-height: 1.2; font-weight: 740; letter-spacing: -.025em; color: inherit; }
+#loginScreen .login-error:empty { margin: 0; min-height: 0; }
+
 #userBadge {
   display: none; align-items: center; gap: 8px; margin-left: auto;
   font-size: 12px; color: rgba(255,255,255,0.85);
@@ -1021,22 +1028,24 @@ html { -webkit-text-size-adjust: 100%; }
 <!-- LOGIN SCREEN -->
 <div id="loginScreen">
   <div class="login-card">
-    <div class="login-logo">
-      <span class="login-icon"><img src="./assets/hospitality-by-alvarez-transparent.svg?v=phase1-preview" alt="Hospitality by Alvarez"></span>
-      <p>Uso exclusivo de Hospitality by Alvarez</p>
+    <div class="login-logo login-brand">
+      <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M24 4 44 14v20L24 44 4 34V14L24 4Z M4 14l20 10 20-10M24 24v20M14 19 34 9m-5-2L9 17v6l5 2v-6"/>
+      </svg>
+      <h1>Logística Álvarez</h1>
     </div>
     <div class="login-field">
-      <label>Correo electrónico</label>
+      <label for="loginEmail">Correo electrónico</label>
       <input type="email" id="loginEmail" placeholder="correo@empresa.com"
              onkeydown="if(event.key==='Enter')document.getElementById('loginPass').focus()">
     </div>
     <div class="login-field">
-      <label>Contraseña</label>
+      <label for="loginPass">Contraseña</label>
       <input type="password" id="loginPass" placeholder="••••••••"
              onkeydown="if(event.key==='Enter')iniciarSesion()">
     </div>
     <button class="login-btn" id="loginBtn" onclick="iniciarSesion()">Entrar →</button>
-    <div class="login-error" id="loginError"></div>
+    <div class="login-error" id="loginError" role="status" aria-live="polite"></div>
   </div>
 </div>
 
@@ -4724,7 +4733,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 <script defer src="./tms-country-tabs.js?v=20261219-mx300-1"></script>
 <style>#nav-importaciones[hidden]{display:none!important}</style>
 <script defer src="./tms-jm-transit.js?v=20261219-mx300-1"></script>
-<script defer src="./tms-audit-ui.js?v=20261219-movil-integral"></script>
+<script defer src="./tms-audit-ui.js?v=20261219-acceso"></script>
 <script defer src="./inventory-domain.js?v=20261215-stock-value"></script>
 <script defer src="./inventory-counts-domain.js?v=20261124-showroom-import"></script>
 <script defer src="./inventory-trace-domain.js?v=20261103-trace"></script>

@@ -659,6 +659,5 @@
     const queueCaption=document.querySelector('#queueSemanaSection .card-title + div');if(queueCaption)queueCaption.textContent='Pedidos del plan y del control diario, agrupados por ruta para asignarlos juntos.';
     document.querySelectorAll('.nav-icon').forEach(el=>el.setAttribute('aria-hidden','true'));
     const header=document.querySelector('#appHeader .logo');if(header&&!document.getElementById('auditWorkspaceLabel'))header.insertAdjacentHTML('afterend','<div id="auditWorkspaceLabel"><strong>Operaciones</strong><span>Álvarez · TMS</span></div>');
-    const login=document.querySelector('.login-card');if(login&&!login.querySelector('.audit-login-title'))login.querySelector('.login-logo').insertAdjacentHTML('afterend','<div class="audit-login-title"><span>Tu operación, conectada</span><h1>Bienvenido de nuevo.</h1><p>Accede a tu espacio de logística.</p></div>');
   });
 })();
