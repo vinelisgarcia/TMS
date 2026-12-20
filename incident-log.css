@@ -10,3 +10,45 @@
 .tms-il .il-filters label:has(>select)::after{content:"";position:absolute;inset-inline-end:12px;bottom:calc(var(--il-filter-height)/2 - 2px);width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none}
 .tms-il .il-filters select{-webkit-appearance:none;appearance:none;padding-inline-end:28px;min-width:100%;}.tms-il .il-filters button{margin-block-end:0}
 @media(max-width:380px){.tms-il .il-filters label:has(input[type=date]){min-width:8rem;flex:1 1 8rem}.tms-il .il-filters input[type=date]{max-width:100%}}
+
+.tms-il .il-row-mobile,.tms-il .il-filter-short,.tms-il .il-btn-short,.tms-il button svg{display:none}
+@media(max-width:620px) {
+  .tms-il{margin-top:6px;padding:8px;font-size:.86rem}
+  .tms-il h2{font-size:.88rem;line-height:1.25;margin:0 0 6px}
+  .tms-il .il-heading{display:block}
+  .tms-il .il-header-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .tms-il .il-header-actions button,.tms-il .il-filters>button{display:flex;align-items:center;justify-content:center;gap:4px;height:44px;min-width:0;margin:0;padding:0 4px;white-space:nowrap;font-size:.74rem;font-weight:650;box-sizing:border-box}
+  .tms-il :is(.il-header-actions,.il-filters) .il-btn-full,
+  .tms-il .il-filters :is(.il-filter-full,.il-export){display:none}
+  .tms-il :is(.il-header-actions,.il-filters) :is(.il-btn-short,button svg,.il-filter-short){display:inline-block}
+  .tms-il :is(.il-header-actions,.il-filters) button svg,.tms-il .il-row-mobile svg {inline-size:15px;block-size:15px;flex:none}
+  .tms-il .il-filters{margin-top:7px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(50px,auto);gap:0 5px;align-items:end}
+  .tms-il .il-filters>label:has(input[type=date]){min-width:0}
+  .tms-il .il-filters>label{display:grid;grid-template-rows:auto 44px;gap:3px;min-width:0;font-size:.72rem;line-height:1.2}
+  .tms-il .il-filters :is(select,input){width:100%;height:44px;min-inline-size:0;max-inline-size:100%;margin:0;padding:0 5px;box-sizing:border-box;font-size:max(16px,.76rem);line-height:normal;font-weight:500}
+  .tms-il .il-filters select{padding-inline-end:22px}
+  .tms-il .il-filters label:has(>select)::after{inset-inline-end:9px}
+  .tms-il .il-filters input[type=date]{display:block;appearance:none;-webkit-appearance:none;text-align:start}
+  .tms-il .il-filters input[type=date]::-webkit-date-and-time-value{text-align:start;margin:0;min-height:1em}
+  .tms-il .tms-il-status,.tms-il .il-results>p{font-size:.74rem;line-height:1.3}
+  .tms-il .il-results{margin-top:4px}
+  .tms-il .il-results ul{margin:0}
+  .tms-il .il-results li{padding:0}
+  .tms-il .il-row-desktop{display:none}
+  .tms-il .il-row-mobile{display:block}
+  .tms-il .il-row-mobile summary{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content 15px;align-items:center;gap:5px;height:44px;min-height:44px;box-sizing:border-box;padding:0;list-style:none;cursor:pointer;font-size:.73rem;line-height:1.25}
+  .tms-il .il-row-mobile summary::-webkit-details-marker{display:none}
+  #moduleHome .tms-il .il-row-mobile summary::before,#moduleHome .tms-il .il-row-mobile summary::after{content:none;display:none}
+  .tms-il .il-row-mobile[open] summary svg{transform:rotate(90deg)}
+  .tms-il .il-row-mobile :is(time,.il-row-name,.il-row-state){white-space:nowrap;min-width:0}
+  .tms-il .il-row-name{overflow:hidden;text-overflow:ellipsis;font-weight:650}
+  .tms-il .il-row-state,.tms-il .il-row-mobile time{color:var(--shell-muted,#526279)}
+  .tms-il .il-row-content{padding:2px 4px 9px}
+  .tms-il .il-row-content :is(p,small){line-height:1.35}
+  .tms-il .il-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tms-il form{margin:7px 0;padding-top:8px;gap:6px}
+  .tms-il form label{min-width:0;font-size:.76rem;gap:3px}
+  .tms-il form :is(input,select,textarea){max-width:100%;box-sizing:border-box;font-size:max(16px,.76rem)}
+  .tms-il form input[type=date]{appearance:none;-webkit-appearance:none}
+}
+.tms-il .il-header-actions button[hidden]{display:none!important}

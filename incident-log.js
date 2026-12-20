@@ -51,6 +51,24 @@ const h=(tag,text,cls)=>{
 const btn=(label,cb,cls)=>{const n=h('button',label,cls);n.type='button';n.addEventListener('click',cb);return n;};
 const field=(label,el)=>{const n=h('label',label);n.append(el);return n;};
 const options=(values)=>{const n=h('select');for(const [v,lab] of values){const o=h('option',lab);o.value=v;n.append(o);}return n;};
+const icons={
+ add:'M12 5v14M5 12h14',
+ excel:'M5 3h14v18H5zM5 9h14M5 14h14M10 9v12',
+ report:'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6',
+ refresh:'M4 12a8 8 0 1 1 2 5m-2-5V7m0 5h5',
+ expand:'m9 6 6 6-6 6'
+};
+function icon(type){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(k,v);
+ path.setAttribute('d',icons[type]);svg.append(path);return svg;
+}
+function compactButton(node,key,label){
+ const full=node.textContent;
+ node.setAttribute('aria-label',full);node.title=full;
+ const small=h('span',label,'il-btn-short');small.setAttribute('aria-hidden','true');
+ node.replaceChildren(icon(key),h('span',full,'il-btn-full'),small);
+}
 const listHeaders=['Fecha del incidente','Referencia','Qué ocurrió','Responsable','Estado al registrar','Registrado por'];
 const cells=r=>[r.occurred_on,r.reference,r.description,r.responsible,r.status,r.created_by_name].map(x=>String(x??''));
 function workbook(rows,market,from,to,X){
@@ -96,8 +114,17 @@ function mount(host,{market='DO',adapter=live,now=()=>new Date()}={}){
  const refresh=btn('Ver historial',()=>{page=0;load();});
  const exportExcel=btn('Exportar Excel',()=>{if(!ready||!same())return;const X=root.XLSX;if(!X?.utils){note.textContent='No se pudo cargar el generador de Excel.';return;}X.writeFile(workbook(rows,market,...activeRange,X),'Bitácora '+market+' '+activeRange.join(' a ')+'.xlsx');});
  const report=btn('Reporte ejecutivo',()=>{if(ready&&same())printReport(rows,market,...activeRange);});
- const headerActions=h('div',undefined,'il-actions il-header-actions');headerActions.append(entry,exportExcel,report);head.append(title,headerActions);
- const filters=h('div',undefined,'il-filters');filters.append(field('Historial por',selector),field('Fecha del período',anchor),refresh);
+ const headerActions=h('div',undefined,'il-actions il-header-actions');
+ const filters=h('div',undefined,'il-filters');
+ const periodLabel=field('Historial por',selector),dateLabel=field('Fecha del período',anchor);
+ for(const [label,short,input] of [[periodLabel,'Período',selector],[dateLabel,'Fecha',anchor]]){
+   input.setAttribute('aria-label',label.firstChild.textContent);
+   const brief=h('span',short,'il-filter-short');brief.setAttribute('aria-hidden','true');
+   label.firstChild.replaceWith(h('span',label.firstChild.textContent,'il-filter-full'),brief);
+ }
+ filters.append(periodLabel,dateLabel,refresh);
+ compactButton(entry,'add','Registrar');compactButton(exportExcel,'excel','Excel');compactButton(report,'report','Reporte');compactButton(refresh,'refresh','Ver');
+ headerActions.append(entry,exportExcel,report);head.append(title,headerActions);
  panel.append(head,form,filters,note,results);
  let identity=adapter.actor(market),disposed=false,sequence=0,writing=false,ready=false,rows=[],activeRange=[],page=0,pending=null;
  const same=(action='ver')=>!disposed&&panel.isConnected&&!!identity&&adapter.actor(market,action)===identity;
@@ -108,7 +135,12 @@ function mount(host,{market='DO',adapter=live,now=()=>new Date()}={}){
   const size=12, pages=Math.ceil(rows.length/size), ul=h('ul');
   const start=page*size;
   for(const row of rows.slice(start,start+size)){
-   const li=h('li');li.append(h('strong',row.occurred_on+' · '+row.status),h('small',[row.reference,row.responsible?'Responsable: '+row.responsible:'','Registrado por: '+(row.created_by_name||'No disponible')].filter(Boolean).join(' · ')),h('p',row.description));ul.append(li);
+   const li=h('li'), details=h('details',undefined,'il-row-mobile'), summary=h('summary');
+   const when=h('time',row.occurred_on.slice(5).split('-').reverse().join('/'));when.dateTime=row.occurred_on;when.title=row.occurred_on;
+   summary.append(when,h('span',row.reference||row.description,'il-row-name'),h('span',row.status,'il-row-state'),icon('expand'));
+   const full=h('div',undefined,'il-row-content');
+   full.append(h('strong',row.occurred_on+' · '+row.status),h('small',[row.reference,row.responsible?'Responsable: '+row.responsible:'','Registrado por: '+(row.created_by_name||'No disponible')].filter(Boolean).join(' · ')),h('p',row.description));
+   details.append(summary,full.cloneNode(true));full.classList.add('il-row-desktop');li.append(details,full);ul.append(li);
   }
   results.append(ul);
   if(pages>1){
