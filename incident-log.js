@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-const markets={DO:['República Dominicana','America/Santo_Domingo'],JM:['Jamaica','America/Jamaica']};
+const markets={DO:['República Dominicana','America/Santo_Domingo'],JM:['Jamaica','America/Jamaica'],MX:['México · MX300',null]};
 const statuses=['Pendiente','En proceso','Resuelta'];
 const mounted=new WeakMap();
 const iso=d=>d.toISOString().slice(0,10);
@@ -9,6 +9,7 @@ function validDay(s){
  const d=new Date(s+'T00:00:00Z');return Number.isFinite(+d)&&iso(d)===s;
 }
 function today(market,now=new Date()){
+ if(!markets[market]?.[1])return ''; // Require a chosen date when a market timezone is not configured.
  const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:markets[market][1],year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(v=>[v.type,v.value]));
  return p.year+'-'+p.month+'-'+p.day;
 }
@@ -31,6 +32,7 @@ const tmsActor=(market,action='ver')=>{
  const p=typeof APP==='object'?APP.currentUserProfile:null;
  if(!p?.activo||p.rol!=='Admin'||root.TMSAuditCore?.hasPermission('incidenciasDespacho',action)!==true)return '';
  if(market==='JM'&&!(root.TMSCountryContext?.allowed()&&root.TMSCountryContext.get()==='JM'))return '';
+ if(market==='MX'&&root.TMSCountryContext?.allowedFor('MX')!==true)return '';
  if(root.TMSCountryContext&&root.TMSCountryContext.get()!==market)return '';
  return String(p.authUserId||p.userId||'');
 };
@@ -199,7 +201,7 @@ function mount(host,{market='DO',adapter=live,now=()=>new Date()}={}){
   })?.data?.subscription;
  }
  mounted.set(host,{hasDraft:()=>panel.isConnected&&!form.hidden,cleanup:()=>{disposed=true;rows=[];pending=null;root.removeEventListener('tms-country-context-changed',listener);root.removeEventListener('tms-permissions-changed',listener);subscription?.unsubscribe();panel.remove();}});
- load();
+ if(anchor.value)load();else{note.textContent='Elige una fecha para consultar el historial.';paint();}
 }
 function unmount(host){const s=mounted.get(host);if(s){s.cleanup();mounted.delete(host);}}
 root.TMSIncidentLog=Object.freeze({mount,unmount,hasDraft:host=>mounted.get(host)?.hasDraft()===true,period,today,workbook});

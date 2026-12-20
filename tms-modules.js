@@ -282,8 +282,7 @@
         }
       }
       const log = document.createElement('div'); log.id='tmsIncidentLogMount'; home.appendChild(log);
-      if(mexico){log.className='hoy-card';log.innerHTML='<h2>Bitácora de incidencias</h2><p>Sin bitácora configurada para México.</p>';}
-      else window.TMSIncidentLog?.mount(log,{market:country});
+      window.TMSIncidentLog?.mount(log,{market:country});
       const cleanToday = todayCleanup;
       todayCleanup = () => {
         for(const [node,widget] of widgets)widget?.unmount?.(node);
