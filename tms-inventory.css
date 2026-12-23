@@ -119,3 +119,9 @@
   #showroomPhysicalLocations .inv-table th:first-child{width:22%}
   #showroomPhysicalLocations .inv-table th:nth-child(3){width:23%}
 }
+
+/* Historical notes are separate from the active CT/AD reconciliation status. */
+#articleCommentsImport textarea[data-comments-edit]{display:block;width:100%;min-width:10rem;padding:7px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;resize:vertical}
+#articleCommentsImport .article-comment-mapping summary,#articleCommentsCard details summary{cursor:pointer}
+#inventoryMount .article-history-summary,#inventoryCountMount .article-history-summary{display:block;margin:4px 0;white-space:normal;overflow-wrap:anywhere}
+#inventoryMount .article-history-summary + .article-comment-badge,#inventoryCountMount .article-history-summary + .article-comment-badge{margin-top:2px}
