@@ -274,7 +274,7 @@
    panel.append(heading('Revisión de embarques'));
    const actions=n('div',null,'mx-tools');actions.append(inputFile('Cargar listado de embarques de México','.xlsx,.xls,.xml,.csv',loadImports),refreshButton('imports'));
    panel.append(actions,status(ctx.importStatus||(states.imports==='loading'?'Consultando embarques…':'No se vinculan embarques a pedidos solo por el país.')));
-   if(ctx.imports.length)panel.append(table(['Referencia','BL','Destino','ETA','Recepción real'],ctx.imports.map(r=>[r.reference??r.ref,r.bill??r.bl,r.destination||'México',r.eta||null,r.received||null])));
+   if(ctx.imports.length){const grid=table(['Referencia','BL','Destino','ETA','Recepción real','Documentos'],ctx.imports.map(r=>[r.reference??r.ref,r.bill??r.bl,r.destination||'México',r.eta||null,r.received||null,'']));const trs=grid.querySelectorAll('tbody tr');ctx.imports.forEach((r,i)=>{const cell=trs[i].lastElementChild;cell.replaceChildren(btn('Generar documentos',()=>root.TMSImportDocuments?.open('MX',root.TMSImportDocuments.mxId(r))));});panel.append(grid);}
  }
  function renderTransit(panel){
    panel.append(heading('Revisión de destino'));

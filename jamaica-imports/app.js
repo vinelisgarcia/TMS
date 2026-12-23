@@ -19,7 +19,7 @@ function render(){
    const card=e('article',undefined,'ship'),top=e('div',undefined,'toolbar'),id=e('div');
    id.append(e('h3',r.ref||r.bl),e('p','BL: '+(r.bl||'sin confirmar'),'note'));
    const edit=e('button','Editar');edit.type='button';edit.setAttribute('aria-label','Editar '+(r.ref||r.bl));edit.onclick=()=>open(r);
-   top.append(id,edit);card.append(top,e('p',[r.origin,r.destination].filter(Boolean).join(' → ')||'Trayecto sin confirmar'),e('span',D.stages[r.customs]||'Pendiente','pill '+(r.customs==='liberado'?'done':r.customs==='en_aduana'?'partial':'')));
+   top.append(id,edit);if(r.id&&window.parent.TMSImportDocuments?.canOpen('JM')){const docs=e('button','Generar documentos');docs.type='button';docs.onclick=()=>window.parent.TMSImportDocuments.open('JM',r.id,window);top.append(docs);}card.append(top,e('p',[r.origin,r.destination].filter(Boolean).join(' → ')||'Trayecto sin confirmar'),e('span',D.stages[r.customs]||'Pendiente','pill '+(r.customs==='liberado'?'done':r.customs==='en_aduana'?'partial':'')));
    const dates=e('div',undefined,'values');
    for(const [name,val] of [['Salida / ETD',r.etd],['ETA',r.eta],['Recepción real',r.received]]){const f=e('div');f.append(e('small',name),e('strong',displayDate(val)));dates.append(f);}
    card.append(dates);if(r.notes)card.append(e('p',r.notes,'note'));grid.append(card);

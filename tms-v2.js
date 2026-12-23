@@ -8529,6 +8529,7 @@
       ${item.notas ? `<div class="import-card-meta">${escapeHtml(item.notas)}</div>` : ''}
       <div class="import-actions">
         <button class="btn btn-outline btn-sm" onclick="editarImportacion('${jsString(item.id)}')">Editar</button>
+        ${hasPermission('importaciones','editar') ? `<button class="btn btn-primary btn-sm" onclick="TMSImportDocuments.open('DO','${jsString(item.id)}')">Generar documentos</button>` : ''}
         <button class="btn btn-primary btn-sm" onclick="avanzarImportacion('${jsString(item.id)}')">Avanzar</button>
         <button class="btn btn-outline btn-sm" onclick="eliminarImportacion('${jsString(item.id)}')">Eliminar</button>
       </div>
