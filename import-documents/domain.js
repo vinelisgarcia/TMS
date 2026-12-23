@@ -2,7 +2,26 @@
 'use strict';
 const norm=x=>String(x??'').trim();
 const key=x=>norm(x).toUpperCase();
-const asNum=x=>x===''||x==null?null:(Number.isFinite(Number(String(x).replace(/[,$]/g,'')))?Number(String(x).replace(/[,$]/g,'')):null);
+// Internal values must be numeric or canonical decimal strings, never implicit thousands stripping.
+const asNum=x=>typeof x==='number'?(Number.isFinite(x)?x:null):(/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(norm(x))&&Number.isFinite(Number(x))?Number(x):null);
+function sourceNumber(x,format='auto'){
+ if(typeof x==='number')return {value:asNum(x),invalid:!Number.isFinite(x),original:String(x)};
+ const original=norm(x);if(!original)return {value:null,invalid:false,original};
+ const s=original.replace(/^\s*\$\s*/,'').trim();
+ let canonical=null;
+ const en=/^[+-]?(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d+)?$/;
+ const es=/^[+-]?(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)(?:,\d+)?$/;
+ const validEn=en.test(s),validEs=es.test(s);
+ if(format==='en'){if(validEn)canonical=s.replace(/,/g,'');}
+ else if(format==='es'){if(validEs)canonical=s.replace(/\./g,'').replace(',','.');}
+ else if(validEn&&!validEs)canonical=s.replace(/,/g,'');
+ else if(validEs&&!validEn)canonical=s.replace(/\./g,'').replace(',','.');
+ else if(validEn&&validEs){
+  const a=s.replace(/,/g,''),b=s.replace(/\./g,'').replace(',','.');
+  if(Number(a)===Number(b))canonical=a;
+ }
+ const value=asNum(canonical);return {value,invalid:value===null,original};
+}
 const cents=x=>Math.round((Number(x)||0)*100);
 const rowKey=r=>[r.supplierOrder||r.invoice,r.po,r.packslip,r.ref].map(key).join('|');
 const sum=(rows,field)=>rows.some(r=>asNum(r[field])===null)?null:rows.reduce((s,r)=>s+asNum(r[field]),0);
@@ -20,14 +39,15 @@ function parseSteelite(text,source){
   if(m&&(invoice||m[1]||packslip)){
    if(m[1]){let suffix=m[2]||lines[i+1]?.match(/^(\d+)\s+/)?.[1]||'';packslip=m[1]+suffix;const fromPack=m[1].split('-')[0];if(fromPack!==invoice){invoice=fromPack;po='';}}
    if(!invoice&&packslip)invoice=packslip.split('-')[0];
-   current={supplierOrder:invoice,invoice:'',po,shipment,packslip,ref:m[3],description:m[4],hs:m[5],origin:m[6],boxes:+m[7],unitBox:+m[8],qty:+m[9],price:asNum(m[10]),amount:asNum(m[11]),client:'ALVAREZ DOMINICANA SRL',provider:'Steelite International',currency:'USD',code:'',ean:'',customerOrder:'',source,sourceLine:i+1,review:['Verificar lectura OCR']};
+   current={supplierOrder:invoice,invoice:'',po,shipment,packslip,ref:m[3],description:m[4],hs:m[5],origin:m[6],boxes:+m[7],unitBox:+m[8],qty:+m[9],price:sourceNumber(m[10],'en').value,amount:sourceNumber(m[11],'en').value,client:'ALVAREZ DOMINICANA SRL',provider:'Steelite International',currency:'USD',code:'',ean:'',customerOrder:'',source,sourceLine:i+1,review:['Verificar lectura OCR']};
+   current.numericEvidence={price:m[10],amount:m[11]};current.numericPending={};for(const [f,v] of [['price',m[10]],['amount',m[11]]])if(sourceNumber(v,'en').invalid)current.numericPending[f]=v;
    rows.push(current);continue;
   }
   if(current&&!/^Total|^Eaches|^Dollars|^EX\d|^Telephone|^Commercial/i.test(l)&&/^[A-Z0-9]/i.test(l)&&l.length<95){let ext=l.replace(/^\d\s+(?=[A-Z])/,'');current.description+=' '+ext}
   if(/^Total/i.test(l))current=null;
-  let t=l.match(/Total Number Of Eaches Shipped\s*:\s*([\d,]+)/i);if(t)summary.qty=asNum(t[1]);
-  t=l.match(/Total Number of Cases\s*:\s*([\d,]+)/i);if(t)summary.boxes=asNum(t[1]);
-  t=l.match(/Total Value In US Dollars\s*:\s*\$?([\d,.]+)/i);if(t)summary.value=asNum(t[1]);
+  let t=l.match(/Total Number Of Eaches Shipped\s*:\s*([\d,]+)/i);if(t){const v=sourceNumber(t[1],'en');summary.qty=v.value;if(v.invalid)(summary.pending??={}).qty=v.original;};
+  t=l.match(/Total Number of Cases\s*:\s*([\d,]+)/i);if(t){const v=sourceNumber(t[1],'en');summary.boxes=v.value;if(v.invalid)(summary.pending??={}).boxes=v.original;};
+  t=l.match(/Total Value In US Dollars\s*:\s*\$?([\d,.]+)/i);if(t){const v=sourceNumber(t[1],'en');summary.value=v.value;if(v.invalid)(summary.pending??={}).value=v.original;};
  }
  return {rows,summary};
 }
@@ -48,7 +68,7 @@ function mergeRows(base,incoming){
   // Incomplete identities cannot prove duplication.
   if(![r.supplierOrder||r.invoice,r.po,r.packslip,r.ref].every(norm)){quarantine.push({...r,reason:'Identidad incompleta'});continue}
   const matches=rows.filter(x=>rowKey(x)===rowKey(r));
-  if(matches.length!==1){const similar=rows.filter(x=>key(x.ref)===key(r.ref)&&key(x.shipment)===key(r.shipment)&&asNum(x.qty)===asNum(r.qty)&&(!norm(x.po)||!norm(r.po)||key(x.po)===key(r.po)||(r.review||[]).some(v=>/OCR/i.test(v))));if(matches.length||similar.length){quarantine.push({...r,reason:'Referencia y cantidad ya existentes con identidad distinta; confirmar pedido/packslip'});continue}rows.push({...r,review:[...(r.review||[])]});continue}
+  if(matches.length!==1){const similar=rows.filter(x=>key(x.ref)===key(r.ref)&&key(x.shipment)===key(r.shipment)&&asNum(x.qty)===asNum(r.qty)&&(!norm(x.po)||!norm(r.po)||key(x.po)===key(r.po)||(r.review||[]).some(v=>/OCR/i.test(v))));if(matches.length||similar.length){quarantine.push({...r,reason:'Referencia y cantidad ya existentes con identidad distinta; confirmar pedido/packslip'});continue}rows.push({...r,sourceIdentityKeys:[...new Set([...(r.sourceIdentityKeys||[]),rowKey(r)])],review:[...(r.review||[])]});continue}
   const m=matches[0];let bad=false;
   for(const f of ['invoice','supplierOrder','customerOrder','qty','boxes','unitBox','amount','price','origin','hs','code','ean']){
    const a=norm(m[f]),b=norm(r[f]);
@@ -56,6 +76,9 @@ function mergeRows(base,incoming){
    else if(!a&&b)m[f]=r[f];
   }
   if(bad)m.needsReview=true;
+  m.sourceIdentityKeys=[...new Set([...(m.sourceIdentityKeys||[]),...(r.sourceIdentityKeys||[]),rowKey(r)])];
+  m.numericPending={...m.numericPending,...r.numericPending};
+  m.numericEvidence={...m.numericEvidence,...r.numericEvidence};
   m.source=[...new Set([m.source,r.source].filter(Boolean))].join(' / ');
  }
  return {rows,conflicts,quarantine}
@@ -63,6 +86,7 @@ function mergeRows(base,incoming){
 function validate(rows,expected,meta){
  const t=totals(rows),issues=[];
  for(const r of rows){
+  for(const [f,v] of Object.entries(r.numericPending||{}))issues.push({critical:true,text:'Formato numérico por confirmar ('+f+'): '+r.ref+' · '+v});
   if(!r.po||!r.ref||!(r.invoice||r.supplierOrder)||!r.packslip)issues.push({critical:true,text:'Identidad incompleta: '+(r.ref||'sin referencia')});
   if(asNum(r.qty)===null||asNum(r.qty)<=0||!Number.isInteger(+r.qty))issues.push({critical:true,text:'Cantidad inválida: '+r.ref});
   for(const f of ['boxes','unitBox','price','amount','netUnit','netTotal','gross','grossLine','length','width','height','volume']){const val=r[f];if(norm(val)&&(asNum(val)===null||asNum(val)<0))issues.push({critical:true,text:'Valor inválido ('+f+'): '+r.ref})}
@@ -80,6 +104,19 @@ function validate(rows,expected,meta){
  if(new Set(rows.map(r=>r.currency).filter(Boolean)).size>1)issues.push({critical:true,text:'Monedas mezcladas; seleccione plantilla y moneda compatibles.'});
  return {totals:t,issues};
 }
-const api={norm,key,asNum,cents,rowKey,totals,parseSteelite,identify,extractHeader,mapCodes,mergeRows,validate};
+function reconcileSources(rows,sources){
+ const issues=[];let sourcesChecked=0, legacy=false;
+ for(const entry of Object.values(sources||{})){
+  if(!entry?.summary||!Array.isArray(entry.keys)){legacy=true;continue;}
+  const label=entry.name||'Documento';
+  for(const [field,v] of Object.entries(entry.summary.pending||{}))issues.push({critical:true,text:label+': formato del total '+field+' sin confirmar ('+v+')'});
+  const keys=new Set(entry.keys),matched=rows.filter(r=>keys.has(rowKey(r))||(r.sourceIdentityKeys||[]).some(k=>keys.has(k)));
+  if(!keys.size||keys.size!==entry.keys.length||matched.length!==keys.size){issues.push({critical:true,text:label+': no se pudo reconciliar el conjunto de líneas con el total fuente.'});continue;}
+  const t=totals(matched);for(const k of ['refs','orders','qty','boxes','value'])if(entry.summary[k]!=null&&t[k]!==entry.summary[k])issues.push({critical:true,text:label+': '+k+' no coincide ('+(t[k]??'sin dato')+' vs '+entry.summary[k]+')'});
+  sourcesChecked++;
+ }
+ return {issues,sourcesChecked,legacy};
+}
+const api={norm,key,asNum,sourceNumber,cents,rowKey,totals,parseSteelite,identify,extractHeader,mapCodes,mergeRows,validate,reconcileSources};
 if(typeof module!=='undefined')module.exports=api;else root.ImportDocs=api;
 })(globalThis);

@@ -26,7 +26,7 @@ function editXlsx(bytes,kind,rows,meta){
   let c=[...r.children].find(x=>x.getAttribute('r')===addr);
   if(!c){c=xml.createElementNS(ns,'c');c.setAttribute('r',addr);let next=[...r.children].find(x=>colNum(column(x.getAttribute('r')||''))>colNum(column(addr)));r.insertBefore(c,next||null)}
   while(c.firstChild)c.removeChild(c.firstChild);c.removeAttribute('t');
-  if(formula){let f=xml.createElementNS(ns,'f');f.textContent=formula;c.appendChild(f);let n=xml.createElementNS(ns,'v');n.textContent=typeof value==='number'?String(value):'';c.appendChild(n);return}
+  if(formula){if(value===null||value===undefined)c.setAttribute('t','str');let f=xml.createElementNS(ns,'f');f.textContent=formula;c.appendChild(f);let n=xml.createElementNS(ns,'v');n.textContent=typeof value==='number'?String(value):'';c.appendChild(n);return}
   if(value===null||value===undefined||value==='')return;
   if(typeof value==='number'){let v=xml.createElementNS(ns,'v');v.textContent=String(value);c.appendChild(v)}
   else{c.setAttribute('t','inlineStr');let is=xml.createElementNS(ns,'is'),t=xml.createElementNS(ns,'t');t.textContent=String(value);t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');is.appendChild(t);c.appendChild(is)}
@@ -41,7 +41,7 @@ function editXlsx(bytes,kind,rows,meta){
   const i=first+k,r=rows[k];
   let mapping=kind==='packing'?{A:r.albaran,B:r.npi,C:r.customerOrder,D:r.po,E:r.client,F:r.boxId,G:r.code,H:r.description,I:r.ean||r.ref,J:D.asNum(r.qty),K:r.origin,L:r.eu,M:r.hs,N:D.asNum(r.unitBox),O:D.asNum(r.netUnit),P:D.asNum(r.netTotal),Q:D.asNum(r.gross),R:D.asNum(r.grossLine),S:r.containerType,T:D.asNum(r.length),U:D.asNum(r.width),V:D.asNum(r.height),W:D.asNum(r.volume),X:D.asNum(r.boxes),Y:D.asNum(r.price),AA:r.invoice||'',AB:r.shipment||meta.shipment,AC:r.packslip}:{A:r.po,B:r.code,C:r.description,D:r.ref,E:r.packslip,F:D.asNum(r.qty),G:'',H:r.provider,I:r.invoice||'',J:r.shipment||meta.shipment};
   for(const [k,v] of Object.entries(mapping))cell(k+i,v);
-  if(kind==='packing'&&D.asNum(r.qty)!==null&&D.asNum(r.price)!==null){cell('Z'+i,D.cents(+r.qty*+r.price)/100,'ROUND(J'+i+'*Y'+i+',2)')}
+  if(kind==='packing'&&D.asNum(r.qty)!==null&&D.asNum(r.price)!==null&&D.asNum(r.amount)!==null){cell('Z'+i,D.cents(+r.qty*+r.price)/100,'ROUND(J'+i+'*Y'+i+',2)')}else if(kind==='packing'&&D.asNum(r.amount)!==null){cell('Z'+i,D.asNum(r.amount))}
  }
  const summary=D.totals(rows);
  if(kind==='packing'){
@@ -49,7 +49,10 @@ function editXlsx(bytes,kind,rows,meta){
   cell('I3',[meta.provider,meta.shipment].filter(Boolean).join(' - '));cell('M1',meta.bl?'B/L '+(meta.carrier||''):'B/L');cell('N1',meta.bl||'');
   cell('N2',D.asNum(meta.pallets)===null?'':meta.pallets+' paleta(s)');cell('O2',meta.palletDimensions||'');cell('R2',D.asNum(meta.grossLb)===null?'':meta.grossLb+' lb');cell('M3',meta.deliveryPoint||'');cell('Q3',meta.blDate?'Fecha B/L '+meta.blDate:'');
   const end=Math.max(first,first+rows.length-1);
-  cell('I2',summary.boxes,'SUM(X'+first+':X'+end+')');cell('J2',summary.qty,'SUM(J'+first+':J'+end+')');cell('K2',summary.value,'SUM(Z'+first+':Z'+end+')');
+  const completeFormula=(col)=>'IF(COUNT('+col+first+':'+col+end+')='+rows.length+',SUM('+col+first+':'+col+end+'),"")';
+  cell('I2',summary.boxes,completeFormula('X'));cell('J2',summary.qty,completeFormula('J'));cell('K2',summary.value,completeFormula('Z'));
+  if(summary.boxes===null)cell('I1','TOTAL CAJAS · PENDIENTE');
+  if(summary.value===null)cell('K1','VALOR USD · PENDIENTE');
  }else{
   cell('D3',[meta.provider,meta.shipment].filter(Boolean).join(' - '));cell('D4',meta.bl?'B/L '+(meta.carrier||'')+' '+meta.bl:'');cell('D5',[D.asNum(meta.pallets)===null?'':meta.pallets+' paleta(s)',summary.boxes===null?'':summary.boxes+' cajas',D.asNum(meta.grossLb)===null?'':meta.grossLb+' lb bruto'].filter(Boolean).join(', '));
  }

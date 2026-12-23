@@ -49,7 +49,7 @@ async function open(country,rawId,caller=root){
   if(!row||!permitted(country))throw Error('No se encontró la ficha del país activo.');
   const shipment={id,ref:norm(row.referencia||row.reference||row.ref||row.bl||row.bill||id),provider:norm(row.proveedor||row.provider),bl:norm(row.bl||row.bill),eta:norm(row.eta)};
   make();active={country,account:account(),shipment,theme:(APP.visualTheme||document.documentElement.dataset.theme||'light')};dialog.showModal();
-  frame.src='./import-documents/index.html?v=20261223';
+  frame.src='./import-documents/index.html?v=20261223-numeric';
   watcher=setInterval(()=>{if(!context(frame.contentWindow))close(true)},1200);
  }catch(e){alert(e.message||'No se pudo abrir la ficha.');}finally{opening=false}
 }
