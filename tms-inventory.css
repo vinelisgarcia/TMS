@@ -45,27 +45,27 @@
 
 .inv-priority-mobile-count { display:none; }
 @media screen and (max-width:600px) {
-  body #inventoryMount .inv-sources { gap:8px; }
-  body #inventoryMount .inv-source-compact {
+  body :is(#inventoryMount,#showroomMount) .inv-sources { gap:8px; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-compact {
     display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
     align-items:center; gap:4px 8px; margin:0; padding:10px;
   }
-  body #inventoryMount .inv-source-compact :is(.inv-source-top,.inv-source-metrics,p) { grid-column:1/-1; }
-  body #inventoryMount .inv-source-compact .inv-source-top { gap:3px 6px; }
-  body #inventoryMount .inv-source-compact h3 { font-size:.84rem; }
-  body #inventoryMount .inv-source-compact .inv-pill { font-size:.66rem; padding:2px 5px; }
-  body #inventoryMount .inv-source-compact .inv-source-metrics {
+  body :is(#inventoryMount,#showroomMount) .inv-source-compact :is(.inv-source-top,.inv-source-metrics,p) { grid-column:1/-1; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-compact .inv-source-top { gap:3px 6px; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-compact h3 { font-size:.84rem; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-compact .inv-pill { font-size:.66rem; padding:2px 5px; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-compact .inv-source-metrics {
     display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,.95fr) minmax(0,1.6fr);
     gap:5px; margin:4px 0 0;
   }
-  body #inventoryMount .inv-source-compact .inv-source-metrics div { min-width:0; }
-  body #inventoryMount .inv-source-compact .inv-source-metrics dt { font-size:.69rem; overflow-wrap:anywhere; }
-  body #inventoryMount .inv-source-compact .inv-source-metrics dd { font-size:.77rem; margin:0; overflow-wrap:anywhere; }
-  body #inventoryMount .inv-source-compact .inv-actions:empty { display:none; }
-  body #inventoryMount .inv-source-compact .inv-actions .btn { margin:0; padding:5px; min-height:44px; font-size:.7rem; }
-  body #inventoryMount .inv-source-details { min-width:0; margin:0; font-size:.7rem; }
-  body #inventoryMount .inv-source-details > summary { min-height:44px; align-content:center; }
-  body #inventoryMount .inv-source-details[open] { grid-column:1/-1; overflow-wrap:anywhere; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-compact .inv-source-metrics div { min-width:0; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-compact .inv-source-metrics dt { font-size:.69rem; overflow-wrap:anywhere; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-compact .inv-source-metrics dd { font-size:.77rem; margin:0; overflow-wrap:anywhere; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-compact .inv-actions:empty { display:none; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-compact .inv-actions .btn { margin:0; padding:5px; min-height:44px; font-size:.7rem; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-details { min-width:0; margin:0; font-size:.7rem; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-details > summary { min-height:44px; align-content:center; }
+  body :is(#inventoryMount,#showroomMount) .inv-source-details[open] { grid-column:1/-1; overflow-wrap:anywhere; }
 
   body #inventoryMount .inv-trend-list li {
     grid-template-columns:max-content minmax(0,1fr); gap:4px 10px;
@@ -107,3 +107,15 @@
 }
 
 #inventoryMount .inv-kpi .inv-impact-status { display:block; min-width:0; font-size:.75rem; overflow-wrap:anywhere; }
+
+/* Showroom: retain each physical position and its quantity without widening the layout. */
+#showroomMount .showroom-position{display:block;overflow-wrap:anywhere}
+#showroomMount .showroom-position + .showroom-position{margin-top:5px}
+#showroomMount .showroom-position small{display:inline;margin:0;white-space:nowrap}
+@media(max-width:600px){
+  #showroomPhysicalLocations .inv-table{table-layout:fixed}
+  #showroomPhysicalLocations .inv-table th,
+  #showroomPhysicalLocations .inv-table td{padding:6px 5px;white-space:normal;overflow-wrap:anywhere}
+  #showroomPhysicalLocations .inv-table th:first-child{width:22%}
+  #showroomPhysicalLocations .inv-table th:nth-child(3){width:23%}
+}
