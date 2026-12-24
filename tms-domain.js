@@ -207,6 +207,100 @@
       anyDelivered && lines.every(row => row.evidence && row.pending === 0) ? 'Entregado' :
       lines.some(row => row.review) ? 'Por verificar' : '';
   }
+  // A route's monetary amount and its customer's open SAP orders are different measures.
+  // Index only the latest control; do not substitute scheduled splits for source rows.
+  function indexCalendarControls(state) {
+    const date = isoDate(state.controlFecha), clients = new Map(), plans = new Map(), assignments = new Map();
+    const planDate = isoDate(state.planFecha);
+    for (const row of state.planLineItems || []) {
+      const id=deliveryKey(row);
+      if (!id || row.archivedAt) continue;
+      plans.set(id, plans.has(id) ? null : row);
+    }
+    for (const row of state.lineItems || []) {
+      const id=deliveryKey(row);
+      if (!id || row.archivedAt || !isoDate(row.fechaPlanificada)) continue;
+      assignments.set(id,(assignments.get(id)||0)+1);
+    }
+    if (!state.controlLoaded || !date) return {date:'', clients};
+    for (const row of state.controlLineItems || []) {
+      const client = sapId(row.clienteId);
+      if (!client || row.archivedAt || isoDate(row.fechaControl) !== date) continue;
+      if (!clients.has(client)) clients.set(client, {lines:new Map(), unidentified:[]});
+      const entry = clients.get(client), id = deliveryKey(row);
+      if (!id) { entry.unidentified.push(row); continue; }
+      if (entry.lines.has(id)) { entry.lines.set(id, {row, ambiguous:true}); continue; }
+      entry.lines.set(id, {row, ambiguous:!!row.entregaSap?.duplicada});
+    }
+    return {date, clients, plans, assignments, planDate};
+  }
+  function controlOpenBalance(row) {
+    // Vinelis's control rule: the SAP cumulative invoiced quantity is valid
+    // for delivery follow-up. This is the order-level balance, not proof of
+    // which truck delivered it, nor the amount in currency shown on the card.
+    const explicit = observedQty(row.entregaSap?.pendiente);
+    const requested = observedQty(row.cantidadSolicitadaOriginal), invoiced = observedQty(row.cantidadFacturada);
+    if (requested !== null && requested > 0 && invoiced !== null && invoiced <= requested) {
+      const quantity=qtyDiff(requested,invoiced);
+      return {quantity,invoiced,review:explicit !== null && Math.abs(explicit-quantity)>1e-7};
+    }
+    // Explicit positive pending is still actionable, even if a column is
+    // missing. It cannot establish that any units have been invoiced.
+    if (explicit !== null && explicit > 0) return {quantity:explicit,invoiced:null,review:true};
+    return {quantity:null,invoiced:null,review:true};
+  }
+  function calendarControlLine(line, index) {
+    if (!index?.date) return null;
+    const id=deliveryKey(line), record=index.clients.get(sapId(line.clienteId))?.lines.get(id);
+    const plan=index.plans.get(id), planQty=observedQty(plan?.cantidadSolicitada), assignedQty=observedQty(line.cantidadSolicitada);
+    const date=isoDate(line.fechaPlanificada), future=date && date>index.date;
+    const result={date:index.date,planned:assignedQty,invoiced:null,delivered:null,pending:null,previousPending:assignedQty,label:'Por verificar',review:''};
+    const unresolved=reason=>({...result,review:reason});
+    if (future) return {...result,label:'Programado',review:'Control anterior a la fecha del despacho'};
+    if (!date||!index.planDate||index.planDate>index.date) return unresolved('Sin programación anterior comparable');
+    if (!id || !plan || (index.assignments.get(id)||0)!==1 || planQty===null || assignedQty===null || assignedQty!==planQty)
+      return unresolved('Programación original no comparable o línea dividida');
+    if (!record || record.ambiguous) return unresolved(record?.ambiguous?'Identificación duplicada':'No figura en el control');
+    const before=controlOpenBalance(plan), after=controlOpenBalance(record.row);
+    if (before.review || after.review || before.invoiced===null || after.invoiced===null ||
+        observedQty(plan.cantidadSolicitadaOriginal)!==observedQty(record.row.cantidadSolicitadaOriginal) ||
+        before.quantity===null || planQty>before.quantity) return unresolved('Cantidades de programación y control requieren revisión');
+    const delta=qtyDiff(after.invoiced,before.invoiced);
+    if (delta<0 || delta>planQty) return unresolved('Facturación fuera de la cantidad programada');
+    const pending=qtyDiff(planQty,delta);
+    return {...result,invoiced:delta,delivered:delta,pending,
+      label:pending>0?(delta>0?'Entregado parcial':'Pendiente'):(planQty>0?'Entregado':'Sin unidades programadas')};
+  }
+  function calendarClientControl(group,index) {
+    if (!index?.date || !sapId(group.codigo)) return null;
+    const future=isoDate(group.fecha)>index.date, entry=index.clients.get(sapId(group.codigo));
+    const orders=new Map(), scopeIds=new Set();
+    let missingLines=0,unverifiedLines=0,progress=false,anyPending=false,allCompleted=true,applicable=0;
+    for (const line of group.items||[]) {
+      if(line.archivedAt)continue;
+      const id=deliveryKey(line), orderId=sapId(line.pedidoCliente);
+      if(id)scopeIds.add(id);
+      if(!orders.has(orderId))orders.set(orderId,{id:orderId,pending:false,review:false,inScope:true,lines:0});
+      const item=orders.get(orderId), control=calendarControlLine(line,index);
+      if(future) continue;
+      applicable++;
+      if(control.pending>0){item.pending=true;item.lines++;anyPending=true;}
+      if(control.delivered>0)progress=true;
+      if(control.review){item.review=true;unverifiedLines++;if(control.review==='No figura en el control')missingLines++;}
+      if(control.pending!==0||control.review||!(control.planned>0))allCompleted=false;
+    }
+    const otherOrders=new Set();
+    for(const [id,record] of entry?.lines||[]) {
+      if(!scopeIds.has(id)&&!record.ambiguous&&controlOpenBalance(record.row).quantity>0){
+        const o=sapId(record.row.pedidoCliente);if(o)otherOrders.add(o);
+      }
+    }
+    const all=[...orders.values()].sort((a,b)=>a.id.localeCompare(b.id,'es',{numeric:true}));
+    const pending=all.filter(o=>o.pending&&o.id),review=all.filter(o=>o.review&&o.id),other=[...otherOrders].sort((a,b)=>a.localeCompare(b,'es',{numeric:true})).map(id=>({id}));
+    const status=future?'Programado':progress&&anyPending?'Entregado parcial':allCompleted&&applicable?'Entregado':anyPending?'Pendiente de servir':unverifiedLines?'Por verificar':'Sin unidades programadas';
+    return {date:index.date, planDate:index.planDate,future,hasControl:!!entry,pending,other,review,missingLines,unverifiedLines,
+      partial:progress&&anyPending,status};
+  }
   function orderKey(line) { return [line.clienteId || line.codigo, line.pedidoCliente, line.lineaPedidoCliente, line.articulo].map(key).join('|'); }
   function archiveSplitResidues(items, timestamp) {
     for (const row of items) {
@@ -311,5 +405,5 @@
       { id: 'audit-20261023-facturado', titulo: 'Adjuntar reporte SAP de lo realmente facturado', notas: 'Cargar importes efectivos por cliente, pedido, referencia y fecha para comparar facturación con costo de transporte.' }
     ].map(row => ({ ...row, fecha: '2026-10-23', estado: 'pendiente', createdAt: '2026-10-22T12:00:00Z', updatedAt: '2026-10-22T12:00:00Z' }));
   }
-  return { key, rates, extras, isoDate, invoiceKey, updateInvoiceEta, transitState, activeTransit, transitNeed, transitForLine, indexTransit, calendarDispatchSummary, deliveryScope, deliveryKey, compareDailyDeliveries, deliveryProgress, deliverySummary, receiveInvoice, accountInvoice, orderKey, archiveSplitResidues, latestOrders, buildQueue, calculateTrips, warehouseCosts, reminderSeeds };
+  return { key, rates, extras, isoDate, invoiceKey, updateInvoiceEta, transitState, activeTransit, transitNeed, transitForLine, indexTransit, calendarDispatchSummary, deliveryScope, deliveryKey, compareDailyDeliveries, deliveryProgress, deliverySummary, indexCalendarControls, calendarClientControl, calendarControlLine, controlOpenBalance, receiveInvoice, accountInvoice, orderKey, archiveSplitResidues, latestOrders, buildQueue, calculateTrips, warehouseCosts, reminderSeeds };
 });

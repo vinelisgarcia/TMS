@@ -2212,7 +2212,11 @@
       }
     }
     if (!groups.length) throw new Error('El despacho cambió o ya no está disponible. Cierra esta ventana y vuelve a abrirlo.');
-    return safeClone({source,groups,invoiceKey,transitMaterials:APP.transitMaterials || [],author:getCalendarNoteAuthor()});
+    const controlIndex=TMSDomain.indexCalendarControls(APP);
+    const includeControl=invoiceKey == null && source !== 'move' && !!controlIndex.date;
+    const reportGroups= includeControl ? groups.map(group=>({...group,deliveryStatus:TMSDomain.calendarClientControl(group,controlIndex)?.status || '',routePartial:false,items:(group.items || []).map(line=>({...line,calendarControl:TMSDomain.calendarControlLine(line,controlIndex)}))})) : groups;
+    return safeClone({source,groups:reportGroups,invoiceKey,transitMaterials:APP.transitMaterials || [],author:getCalendarNoteAuthor(),controlBasis:includeControl?'facturacion':'',
+      notes: includeControl ? calendarClientControlReportNotes(groups) : []});
   };
 
   function partialRouteCount() {
@@ -2221,8 +2225,46 @@
   }
 
   function deliveryBadgesHtml(group) {
-    return (group.deliveryStatus ? `<span class="badge ${group.deliveryStatus === 'Entregado' ? 'badge-ok' : 'badge-warn'}">${escapeHtml(group.deliveryStatus)}</span>` : '') +
+    return (group.deliveryStatus ? `<span class="badge ${group.deliveryStatus === 'Entregado' ? 'badge-ok' : 'badge-warn'}">${escapeHtml(group.deliveryStatus === 'Por verificar' ? 'Ruta: Por verificar' : group.deliveryStatus)}</span>` : '') +
       (group.routePartial && group.deliveryStatus !== 'Entregado parcial' ? '<span class="badge badge-warn">Ruta: Entregado parcial</span>' : '');
+  }
+
+  function calendarClientControlHtml(group, index, compact = true) {
+    const info = TMSDomain.calendarClientControl(group, index);
+    if (!info || (!info.hasControl && !info.unverifiedLines && !info.future)) return '';
+    const list = rows => {
+      const ids=rows.map(row=>row.id), visible=compact?ids.slice(0,6):ids;
+      return escapeHtml(visible.join(', '))+(ids.length>visible.length?` +${ids.length-visible.length} (ver ficha)`:'');
+    };
+    if (compact) {
+      const ids=info.pending.map(row=>row.id), visible=ids.slice(0,4);
+      return `<div class="calendar-client-control" role="note" style="margin:5px 0;padding:4px 7px;border-left:2px solid var(--border);font-size:11px;line-height:1.3;overflow-wrap:anywhere;min-width:0;">
+        <strong>${escapeHtml(info.status)}</strong>${info.pending.length?` <span style="color:var(--muted);">· ${info.pending.length} pedidos</span>`:''}
+        ${ids.length?`<div>${escapeHtml(visible.join(', '))}${ids.length>visible.length?` +${ids.length-visible.length}`:''}</div>`:''}
+        ${info.unverifiedLines?`<small style="color:var(--muted);">${info.unverifiedLines} líneas por verificar · SAP ${escapeHtml(isoToFechaStr(info.date).slice(0,5))}</small>`:''}
+      </div>`;
+    }
+    const title=info.status==='Programado'?'Programado · control anterior al despacho':info.status;
+    return `<div class="calendar-client-control" role="note" style="margin:5px 0;padding:6px 8px;border:1px solid var(--border);border-radius:7px;font-size:11px;line-height:1.35;overflow-wrap:anywhere;min-width:0;">
+      <strong>${escapeHtml(title)}</strong><div style="color:var(--muted);">Programación ${escapeHtml(info.planDate?isoToFechaStr(info.planDate):'sin fecha')} · Control ${escapeHtml(isoToFechaStr(info.date))}</div>
+      ${info.pending.length?`<div><strong>Quedan ${info.pending.length} ${info.pending.length===1?'pedido':'pedidos'} de esta programación:</strong> ${list(info.pending)}</div>`:''}
+      ${info.unverifiedLines?`<div style="color:var(--muted);">${info.unverifiedLines} líneas por verificar${info.review.length?': '+list(info.review):''}. No se consideran cerradas.</div>`:''}
+      ${!compact&&info.other.length?`<div><strong>Otros pedidos/líneas fuera de esta ficha:</strong> ${list(info.other)}</div>`:''}
+      ${!compact?'<div style="color:var(--muted);">Se compara la cantidad programada con el incremento de facturación SAP desde la programación. No acredita la entrega física por este camión.</div>':''}
+    </div>`;
+  }
+
+  function calendarClientControlReportNotes(groups) {
+    const index=TMSDomain.indexCalendarControls(APP), notes=[];
+    for (const group of groups) {
+      const info=TMSDomain.calendarClientControl(group,index);
+      if (!info || (!info.hasControl&&!info.unverifiedLines&&!info.future)) continue;
+      notes.push({customer:group.nombre,label:'Control SAP '+isoToFechaStr(info.date)+' · '+group.fecha+' · '+group.camion,status:'Contra programación',
+        value:info.status+(info.pending.length?`. Quedan ${info.pending.length} pedidos programados: ${info.pending.map(row=>row.id).join(', ')}.`:'.')+
+          (info.unverifiedLines?` Por verificar: ${info.review.map(row=>row.id).join(', ')||'líneas sin identificación'}.`:'')+
+          ' Solo incremento facturado desde la programación.'});
+    }
+    return notes;
   }
 
   function calendarDispatchMetricsHtml(summary) {
@@ -2250,11 +2292,13 @@
       return;
     }
     const summary = TMSDomain.calendarDispatchSummary(group.items || [], APP.transitMaterials);
+    const controlIndex = TMSDomain.indexCalendarControls(APP);
+    const clientControlNote = detail.transitOnly ? '' : calendarClientControlHtml(group, controlIndex, false);
     const selectedInvoice = detail.transitOnly ? summary.invoices.find(invoice => invoice.key === detail.invoiceKey) : null;
     const transitInvoices = detail.transitOnly ? (selectedInvoice ? [selectedInvoice] : []) : summary.invoices;
-    const transitTable = invoice => `<section class="calendar-detail-transit"><h3>Factura en tránsito: ${escapeHtml(invoice.invoice || 'sin identificar')}</h3><p>ETA: ${escapeHtml(invoice.dates.join(' / ') || 'por confirmar')}</p><div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido / línea</th><th>Material afectado</th><th>Pendiente de servir</th><th>En esta factura</th></tr></thead><tbody>${invoice.affected.map(row => `<tr><td>${escapeHtml(row.line.pedidoCliente || 'Sin pedido')}<small>${escapeHtml(row.line.lineaPedidoCliente || '')}</small></td><td><strong>${escapeHtml(row.line.articulo)}</strong><small>${escapeHtml(row.line.descripcionArticulo || '')}</small></td><td>${formatLoadQty(row.pending)}</td><td>${formatLoadQty(row.transitQuantity)}</td></tr>`).join('')}</tbody></table></div></section>`;
+    const transitTable = invoice => `<section class="calendar-detail-transit"><h3>Factura en tránsito: ${escapeHtml(invoice.invoice || 'sin identificar')}</h3><p>ETA: ${escapeHtml(invoice.dates.join(' / ') || 'por confirmar')}</p><div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido / línea</th><th>Material afectado</th><th>Pendiente programado</th><th>En esta factura</th></tr></thead><tbody>${invoice.affected.map(row => `<tr><td>${escapeHtml(row.line.pedidoCliente || 'Sin pedido')}<small>${escapeHtml(row.line.lineaPedidoCliente || '')}</small></td><td><strong>${escapeHtml(row.line.articulo)}</strong><small>${escapeHtml(row.line.descripcionArticulo || '')}</small></td><td>${formatLoadQty(row.pending)}</td><td>${formatLoadQty(row.transitQuantity)}</td></tr>`).join('')}</tbody></table></div></section>`;
     modal.innerHTML = `<header><div><p class="calendar-detail-eyebrow">${detail.transitOnly ? 'Materiales afectados por tránsito' : 'Despacho del cliente'}</p><h2 id="calendarDispatchTitle">${escapeHtml(group.nombre)}</h2><p>${escapeHtml(group.codigo)} · ${escapeHtml(group.fecha)} · ${escapeHtml(getTruckLabel(group.camion))} · ${escapeHtml(group.rutaNombre || group.zona || 'Sin ruta')}</p></div><button type="button" data-calendar-detail-close class="btn btn-outline">Cerrar</button></header>
-      ${detail.transitOnly ? '' : `${deliveryBadgesHtml(group)}${calendarDispatchMetricsHtml(summary)}<p class="calendar-detail-explanation">Confirmado no entregado + entregado pendiente de facturar = valor de este cliente en la ruta.</p><section><h3>Pedidos de este despacho</h3><div class="table-wrap"><table class="data-table calendar-dispatch-orders"><thead><tr><th>Pedido / línea</th><th>Material</th><th>Entregado según SAP</th><th>Pendiente de servir</th><th>Estado del control</th><th>Confirmado</th><th>Pend. facturar</th><th>Valor en ruta</th></tr></thead><tbody>${(group.items || []).map(line => { const delivery = TMSDomain.deliveryProgress(line); return `<tr><td>${escapeHtml(line.pedidoCliente || 'Sin pedido')}<small>${escapeHtml(line.lineaPedidoCliente || '')}</small></td><td><strong>${escapeHtml(line.articulo || 'Sin referencia')}</strong><small>${escapeHtml(line.descripcionArticulo || '')}</small></td><td>${delivery.delivered === null ? '—' : formatLoadQty(delivery.delivered)}</td><td>${delivery.pending === null ? '—' : formatLoadQty(delivery.pending)}${delivery.previousPending === null ? '' : `<small>Antes: ${formatLoadQty(delivery.previousPending)}</small>`}</td><td>${escapeHtml(delivery.label)}${delivery.review ? `<small>${escapeHtml(delivery.review)}</small>` : ''}</td><td>${formatMonto(getConfirmedUndeliveredAmount(line))}</td><td>${formatMonto(getDeliveredNotInvoicedAmount(line))}</td><td>${formatMonto(getOperationalAmount(line))}</td></tr>`; }).join('')}</tbody></table></div></section>`}
+      ${detail.transitOnly ? '' : `${controlIndex.date ? '' : deliveryBadgesHtml(group)}${calendarDispatchMetricsHtml(summary)}${clientControlNote}<p class="calendar-detail-explanation">Confirmado no entregado + entregado pendiente de facturar = valor de este cliente en la ruta.</p><section><h3>Pedidos de este despacho</h3><div class="table-wrap"><table class="data-table calendar-dispatch-orders"><thead><tr><th>Pedido / línea</th><th>Material</th><th>${controlIndex.date ? "Facturado desde programación" : "Entregado según SAP"}</th><th>Pendiente de servir</th><th>Estado del control</th><th>Confirmado</th><th>Pend. facturar</th><th>Valor en ruta</th></tr></thead><tbody>${(group.items || []).map(line => { const sourceControl = TMSDomain.calendarControlLine(line,controlIndex); const originalDelivery = TMSDomain.deliveryProgress(line); const delivery = sourceControl ? {...sourceControl, delivered:sourceControl.invoiced, previousPending:sourceControl.planned} : originalDelivery; return `<tr><td>${escapeHtml(line.pedidoCliente || 'Sin pedido')}<small>${escapeHtml(line.lineaPedidoCliente || '')}</small></td><td><strong>${escapeHtml(line.articulo || 'Sin referencia')}</strong><small>${escapeHtml(line.descripcionArticulo || '')}</small></td><td>${delivery.delivered === null ? '—' : formatLoadQty(delivery.delivered)}</td><td>${delivery.pending === null ? '—' : formatLoadQty(delivery.pending)}${delivery.previousPending === null ? '' : `<small>Antes: ${formatLoadQty(delivery.previousPending)}</small>`}</td><td>${escapeHtml(delivery.label)}${delivery.review ? `<small>${escapeHtml(delivery.review)}</small>` : ''}</td><td>${formatMonto(getConfirmedUndeliveredAmount(line))}</td><td>${formatMonto(getDeliveredNotInvoicedAmount(line))}</td><td>${formatMonto(getOperationalAmount(line))}</td></tr>`; }).join('')}</tbody></table></div></section>`}
       ${transitInvoices.map(transitTable).join('') || (detail.transitOnly ? '<p>Esta factura ya no afecta a los pedidos de este despacho o fue recibida.</p>' : '')}
       ${transitInvoices.length ? '<p class="calendar-detail-explanation">Las coincidencias indican que el material está en tránsito; no confirman una falta de stock ni una reserva para el cliente.</p>' : ''}
       ${detail.transitOnly ? '' : `<section class="calendar-dispatch-extra">${(group.alertas || []).length ? `<p>${escapeHtml(group.alertas.join(' · '))}</p>` : ''}${group.nota ? `<p><strong>Nota:</strong> ${escapeHtml(group.nota)}</p>` : ''}${group.precintoDespacho ? `<p><strong>Precinto:</strong> ${escapeHtml(group.precintoDespacho)}</p>` : ''}${group.choferRuta ? `<p><strong>Chofer / recibido:</strong> ${escapeHtml(group.choferRuta)}</p>` : ''}${group.fotoCamion ? '<p>Foto de evidencia adjunta al despacho.</p>' : ''}${group.cantidadSolicitudes ? `<p>${group.cantidadSolicitudes} solicitudes · Liberado a almacén: ${formatMonto(group.montoSolicitudes)}</p>` : ''}</section>`}`;
@@ -2337,6 +2381,7 @@
 
     if (!currentMonth.semanas.length) html.push('<div class="empty-state"><p>No hay despachos programados para este mes.</p></div>');
     const calendarTransitIndex = TMSDomain.indexTransit(APP.transitMaterials);
+    const calendarControlIndex = TMSDomain.indexCalendarControls(APP);
     currentMonth.semanas.forEach((semana, weekIndex) => {
       const expanded = calendarOpenWeeks.has(semana.key);
       const weekLabel = getCalendarWeekLabel(semana.key);
@@ -2399,8 +2444,9 @@
               </div>
               <button type="button" class="calendar-dispatch-name" onclick="event.stopPropagation();${openDispatch}">${escapeHtml(group.nombre)}</button>
               <div class="calendar-dispatch-code">${escapeHtml(group.codigo)}</div>
-              ${deliveryBadgesHtml(group)}
+              ${calendarControlIndex.date ? '' : deliveryBadgesHtml(group)}
               ${calendarDispatchMetricsHtml(dispatchSummary)}
+              ${calendarClientControlHtml(group, calendarControlIndex)}
               ${calendarTransitButtonsHtml(dispatchSummary, fecha, camion, realIdx)}
               <div class="cal-card-actions">
                 <button class="btn btn-outline btn-sm" style="padding:2px 6px;font-size:10px;" onclick="abrirMoveModal('${fecha}','${camion}',${realIdx})">Mover</button>
