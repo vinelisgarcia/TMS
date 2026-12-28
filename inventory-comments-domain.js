@@ -64,8 +64,36 @@
   return result;
  }
  function historical(data,code){return [...(data.articleComments?.byCode?.[code]||[])].sort((a,b)=>String(b.observedMonth||'').localeCompare(String(a.observedMonth||''))||String(b.at||'').localeCompare(String(a.at||'')));}
+ // Keep manual comments in a separate collection inside the existing version-1
+ // payload: historical imports and their original text are never rewritten.
+ function manual(data,code){return [...(data.articleComments?.manualByCode?.[code]||[])].sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));}
+ function appendManual(data,{code,text,id,by,at=new Date().toISOString()}){
+  if(data.articleComments&&data.articleComments.version!==1)throw Error('Actualiza el TMS para guardar comentarios.');
+  code=D.normalizeCode(code);text=clean(text);
+  if(!code||!text||text.length>2000||!id||!by||!Number.isFinite(Date.parse(at)))throw Error('Escribe un comentario de hasta 2.000 caracteres.');
+  if(!C.catalog(data).some(item=>item.code===code)&&!historical(data,code).length&&!manual(data,code).length)throw Error('La referencia no está registrada en este inventario.');
+  const existing=manual(data,code).find(entry=>entry.id===id);
+  if(existing){if(existing.text!==text||existing.by!==by)throw Error('El comentario ya existe con otros datos.');return false;}
+  const next=copy(data.articleComments||{version:1,byCode:{},imports:[]});
+  next.manualByCode||={};(next.manualByCode[code]||=[]).push({id,code,text,by,at});
+  data.articleComments=next;return true;
+ }
+ // Normalize visual reading only, never alter the saved source or identifiers.
+ const acronyms=new Set(['CT','AD','SAP','RD','JM','MX','USD','DOP','EAN','SKU','OC','PO','BL','PDF','XML','POD','NCF','UND','UD','UOM','FIFO','PNC','CTAD']);
+ function displayText(value){
+  const original=clean(value);
+  const allCaps=original===original.toLocaleUpperCase('es'),allLower=original===original.toLocaleLowerCase('es');
+  let normalized=original.replace(/[\p{L}\p{N}]+(?:[-/][\p{L}\p{N}]+)*/gu,word=>{
+   if(/\d/.test(word)||/[-/]/.test(word))return word;
+   const upper=word.toLocaleUpperCase('es');
+   if(acronyms.has(upper))return upper;
+   if(allCaps||allLower||word===upper&&word.length>3)return word.toLocaleLowerCase('es');
+   return word;
+  });
+  return normalized.replace(/(^|[.!?]\s+|\n+)(\p{L})/gu,(_,prefix,letter)=>prefix+letter.toLocaleUpperCase('es'));
+ }
  function index(data){
-  const result={},seen=new Set(),add=entry=>{const text=clean(entry.text);if(!text)return;const key=JSON.stringify([entry.code,entry.group,entry.owner||'',entry.fileHash?provenance(entry,entry.fileHash):'',text]);if(seen.has(key))return;seen.add(key);(result[entry.code]||=[]).push({...entry,text});};
+  const result={},seen=new Set(),add=entry=>{const text=clean(entry.text);if(!text)return;const key=JSON.stringify([entry.code,entry.group,entry.owner||'',entry.group==='Comentario manual'?entry.id:entry.fileHash?provenance(entry,entry.fileHash):'',text]);if(seen.has(key))return;seen.add(key);(result[entry.code]||=[]).push({...entry,text});};
   for(const event of T.events(data))if(event.kind==='followup')add({id:event.id,code:event.code,text:event.fields?.note,owner:event.fields?.owner||'',at:event.at,by:event.by,group:'Seguimiento CT / AD'});
   for(const [code,value]of Object.entries(data.cases||{}))if(!code.includes(':'))add({code,text:value?.note,owner:value?.owner||'',at:value?.updatedAt,by:value?.updatedBy,group:'Seguimiento CT / AD'});
   for(const cycle of data.counting?.cycles||[]){
@@ -73,7 +101,8 @@
    for(const record of cycle.records||[])if(!(cycle.followups?.[record.code]||[]).some(note=>note.id===record.differenceNoteId&&clean(note.notes)===clean(record.note)))add({id:record.id,code:record.code,text:record.note,at:record.at,by:record.countedBy||record.by,countedOn:C.recordDay(record),group:record.voided?'Conteo anulado':'Conteo físico'});
   }
   for(const [code,notes]of Object.entries(data.articleComments?.byCode||{}))for(const note of notes)add({...note,code,group:'Nota histórica'});
+  for(const [code,notes]of Object.entries(data.articleComments?.manualByCode||{}))for(const note of notes)add({...note,code,group:'Comentario manual'});
   for(const entries of Object.values(result))entries.sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));return result;
  }
- return {layout,columns,parse,plan,append,index,historical,suggestSpacing};
+ return {layout,columns,parse,plan,append,index,historical,manual,appendManual,displayText,suggestSpacing};
 });

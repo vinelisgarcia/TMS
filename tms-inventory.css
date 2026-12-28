@@ -125,3 +125,22 @@
 #articleCommentsImport .article-comment-mapping summary,#articleCommentsCard details summary{cursor:pointer}
 #inventoryMount .article-history-summary,#inventoryCountMount .article-history-summary{display:block;margin:4px 0;white-space:normal;overflow-wrap:anywhere}
 #inventoryMount .article-history-summary + .article-comment-badge,#inventoryCountMount .article-history-summary + .article-comment-badge{margin-top:2px}
+
+/* Unified comments: same typography regardless of source or capitalization. */
+#inventoryMount .article-history-summary,#inventoryCountMount .article-history-summary { margin:4px 0; font:inherit; }
+.article-history-summary .article-comment-text,#articleCommentsCard .article-comment-text { font-family:inherit; font-size:.8125rem; font-weight:400; line-height:1.4; text-transform:none; letter-spacing:normal; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--text); margin:3px 0; }
+.article-comment-label { font-weight:550; font-size:.75rem; color:var(--muted); text-transform:none; letter-spacing:normal; }
+#articleCommentsCard { width:min(620px,calc(100% - 24px)); }
+#articleCommentsCard .article-comment-list { display:grid; gap:8px; margin:12px 0; }
+#articleCommentsCard .article-comment-card { padding:10px 12px; border-left:1px solid var(--border); }
+#articleCommentsCard .article-comment-meta { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+#articleCommentsCard .article-comment-meta small { font-size:.6875rem; }
+#articleCommentsCard .article-comment-original { font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
+#articleCommentsCard .article-manual-form { display:grid; gap:6px; padding:10px; border:1px solid var(--border); border-radius:10px; }
+#articleCommentsCard textarea { width:100%; max-width:100%; min-width:0; box-sizing:border-box; font:inherit; font-size:.8125rem; }
+#articleCommentsCard [role="status"] { font-size:.75rem; overflow-wrap:anywhere; }
+#articleCommentsCard { margin:auto; max-height:calc(100dvh - 24px); box-sizing:border-box; overflow:auto; padding:14px; border:1px solid var(--border); border-radius:14px; background:var(--surface); color:var(--text); }
+#articleCommentsCard h2 { margin:0 0 8px; font-size:1.05rem; }
+#articleCommentsCard h3 { margin:0; font-size:.95rem; }
+#articleCommentsCard > p { margin:4px 0 10px; font-size:.8125rem; }
+#articleCommentsCard .article-manual-form label { font-size:.8125rem; font-weight:600; }
