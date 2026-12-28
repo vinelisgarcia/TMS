@@ -296,7 +296,8 @@
           if (Object.keys(payload).some(table => table !== 'tms_settings')) needsNormalization = true;
           status('saving');
           try {
-            const result = await rpc(saveSnapshotRpc,{p_expected_revision:revision,p_payload:payload});
+            const custom = options.selectSaveRequest?.({base,captured,payload,revision});
+            const result = custom ? await rpc(custom.name,custom.args) : await rpc(saveSnapshotRpc,{p_expected_revision:revision,p_payload:payload});
             if (token !== lifecycle || stopped) return;
             revision = Number(result.revision); remoteRevision = Math.max(remoteRevision || 0,revision);
             base = captured;

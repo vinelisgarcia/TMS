@@ -144,3 +144,5 @@
 #articleCommentsCard h3 { margin:0; font-size:.95rem; }
 #articleCommentsCard > p { margin:4px 0 10px; font-size:.8125rem; }
 #articleCommentsCard .article-manual-form label { font-size:.8125rem; font-weight:600; }
+
+#articleCommentsCard .article-own-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-top:4px} #articleCommentsCard .article-own-actions .btn{font-size:.75rem;padding:4px 8px}

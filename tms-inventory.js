@@ -53,7 +53,7 @@
   }
   function getSync(){
     if(!sync)sync=window.TMSSessionSync.create({snapshotCache:window.TMSSnapshotCache,
-      namespace:'tms_inventory',getSnapshotRpc:'tms_inventory_get_snapshot',saveSnapshotRpc:'tms_inventory_save_snapshot',realtimeTable:'tms_inventory_sync_state',getClient:client,
+      namespace:'tms_inventory',getSnapshotRpc:'tms_inventory_get_snapshot',saveSnapshotRpc:'tms_inventory_save_snapshot',selectSaveRequest:window.InventoryCommentSave?.select,realtimeTable:'tms_inventory_sync_state',getClient:client,
       capture:()=>({tms_inventory_state:[{id:true,payload:copy(data)}]}),
       applySnapshot:snapshot=>{const row=snapshot.tables?.tms_inventory_state?.[0];if(!row?.payload)throw new Error('No se recibió el inventario compartido.');data=copy(row.payload);render();},
       onStatus:syncStatus,hasDraft,
