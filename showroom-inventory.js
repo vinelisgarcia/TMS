@@ -44,8 +44,8 @@
     starting=(async()=>{
       const result=await client().auth.getUser();if(result.error)throw result.error;
       const next=result.data?.user;if(!next)throw new Error('Inicia sesión para usar el inventario.');
-      if(user&&user.id!==next.id){sync?.stop();data=empty();pending=null;editor=null;}
-      user=next;schemaMissing=false;await getSync().start(user);
+      if(user&&user.id!==next.id){sync?.stop();data=empty();pending=null;editor=null;noteReset();}
+      user=next;schemaMissing=false;await getSync().start(user);const recovered=noteLoadDraft(user.id);if(recovered&&can('editar')&&!noteDialog){noteDraft=recovered;render();notify('Hay un borrador de nota para ' + recovered.code + '. Busca la referencia o abre su historial.');}
     })();
     try{await starting;}catch(error){
       if(['PGRST202','42883','42P01'].includes(error.code)){
@@ -61,6 +61,139 @@
     getSync().markDirty();
     try{return await sync.save();}catch(error){notify(error.message);throw error;}
   }
+  // The notes ledger is independent of stock snapshots. Drafts are tiny and
+  // account-scoped in this tab; typing never captures, compares or uploads
+  // the multi-megabyte inventory. Server authentication owns the saved author.
+  let noteDialog=null,noteDraft=null,noteBusy=false,noteRequest=0,noteStorageError=false;
+  const noteKey=account=>'tms_showroom_manual_note_draft_v1:'+account;
+  const noteAccount=()=>user?.id||'';
+  const noteGuard=account=>account&&noteAccount()===account&&can('ver');
+  const noteText=value=>window.InventoryCommentsDomain?.displayText(value)||String(value??'');
+  const noteStamp=value=>{const at=new Date(value);return Number.isFinite(at.getTime())?new Intl.DateTimeFormat('es-DO',{dateStyle:'short',timeStyle:'short',timeZone:'America/Santo_Domingo'}).format(at):'Fecha no registrada';};
+  const notesButton=code=>`<button type="button" class="btn btn-outline btn-sm" data-show-note="open" data-code="${escape(code)}">Notas</button>`;
+  function noteHeaderDraft(){
+    const button=document.getElementById('showroomNoteResume');if(!button)return;
+    button.hidden=!(noteDraft&&noteDraft.account===noteAccount()&&can('editar'));button.style.display=button.hidden?'none':'';button.dataset.code=noteDraft?.code||'';
+  }
+  function noteSetDraft(next,account=noteAccount()){
+    noteDraft=next;noteStorageError=false;noteHeaderDraft();if(!account)return;
+    try{if(next)sessionStorage.setItem(noteKey(account),JSON.stringify(next));else sessionStorage.removeItem(noteKey(account));}
+    catch(_){noteStorageError=true;}
+  }
+  function noteLoadDraft(account){
+    if(!account)return null;
+    try{const draft=JSON.parse(sessionStorage.getItem(noteKey(account))||'null');return draft?.account===account&&draft.code&&draft.id&&draft.actionId&&['append','edit','delete'].includes(draft.action)?draft:null;}
+    catch(_){return null;}
+  }
+  function noteNotice(message='',isError=false){
+    const node=document.getElementById('showroomNoteMessage');
+    if(node){node.textContent=[message,noteStorageError?'No se pudo guardar el borrador local; conserva el texto antes de recargar.':''].filter(Boolean).join(' ');node.classList.toggle('inv-error',isError);node.hidden=!node.textContent;}
+  }
+  function noteHide(){
+    noteRequest++;noteDialog=null;document.getElementById('showroomNotesDialog')?.remove();
+  }
+  function noteReset(){noteHide();noteDraft=null;noteBusy=false;noteStorageError=false;noteHeaderDraft();}
+  function noteClose(){
+    if(noteBusy)return;
+    // Keep the draft until it is explicitly discarded or successfully saved.
+    // Leaving the dialog does not mean discarding a pending note.
+    noteHide();
+  }
+  function noteDescribe(code){
+    return [data.sources.ct,data.sources.ad].map(source=>source?.materials?.find(row=>String(row.code)===code)?.description).find(Boolean)||'';
+  }
+  function noteLegacy(code){
+    return Object.entries(data.cases||{}).filter(([key,row])=>(key===code||key.endsWith(':'+code))&&row?.note?.trim()).map(([,row])=>({text:row.note,by:row.updatedBy,at:row.updatedAt,group:'Seguimiento de un corte'})).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));
+  }
+  function noteRender(){
+    if(!noteDialog||!noteGuard(noteDialog.account))return;
+    const {code,notes,loading}=noteDialog;
+    const editable=can('editar')&&!!user?.email;
+    const draft=noteDraft?.code===code?noteDraft:null;
+    const safeDraft=draft&&draft.account===noteDialog.account?draft:null;
+    const entries=[...(notes||[]).map(row=>({...row,group:'Comentario manual'})),...noteLegacy(code)];
+    const node=document.getElementById('showroomNotesDialog');
+    const html=`<h3 id="showroomNoteTitle" style="font-size:1.125rem;margin:0 0 6px">Historial del material · ${escape(code)}</h3><p class="inv-muted" style="margin:0 0 6px">${escape(noteDescribe(code))}</p>
+      ${editable?`<form id="showroomNoteForm" class="article-manual-form inv-form" style="grid-template-columns:1fr;gap:6px;margin:10px 0"><label for="showroomNoteText">${safeDraft?.action==='edit'?'Editar mi nota':safeDraft?.action==='delete'?'Eliminar mi nota':'Nueva nota'}<textarea id="showroomNoteText" rows="2" style="font-size:.8125rem;min-height:70px" maxlength="2000" placeholder="Escribe una observación…" ${safeDraft?.submitted||safeDraft?.action==='delete'||noteBusy?'readonly':''}>${escape(safeDraft?.text||'')}</textarea></label><div class="inv-actions"><button type="submit" class="btn btn-primary btn-sm" ${noteBusy||!safeDraft?.text?.trim()||loading?'disabled':''}>${safeDraft?.submitted?'Reintentar guardado':safeDraft?.action==='delete'?'Eliminar nota':safeDraft?.action==='edit'?'Guardar modificación':'Guardar nota'}</button><button type="button" class="btn btn-outline btn-sm" data-show-note="discard" ${noteBusy?'disabled':''} ${safeDraft?'':'hidden style="display:none"'}>Descartar borrador</button></div></form>`:''}
+      <div id="showroomNoteMessage" class="inv-notice" role="status" hidden></div>
+      ${loading?'<p role="status">Cargando historial…</p>':`<div class="article-comment-list article-history-summary" style="display:grid;gap:8px;margin:10px 0">${entries.map(entry=>`<article class="article-comment-card" style="border-left:1px solid var(--border);padding:6px 8px"><div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:.6875rem"><span class="article-comment-label">${escape(entry.group)}</span><small>${escape(noteStamp(entry.at))}${entry.by?' · '+escape(entry.by):''}</small></div><p class="article-comment-text">${escape(noteText(entry.text))}</p>${entry.updatedAt?`<small>Editada: ${escape(noteStamp(entry.updatedAt))}</small>`:''}${entry.history?.length?`<details><summary>Versiones anteriores (${entry.history.length})</summary>${entry.history.map(old=>`<p class="article-comment-text">${escape(noteText(old.text))}<br><small>${escape(noteStamp(old.at))}</small></p>`).join('')}</details>`:''}${editable&&entry.group==='Comentario manual'&&entry.authorId===noteDialog.account?`<div class="inv-actions"><button type="button" class="btn btn-outline btn-sm" data-show-note="edit" data-id="${escape(entry.id)}" ${noteBusy?'disabled':''}>Editar</button><button type="button" class="btn btn-outline btn-sm" data-show-note="delete" data-id="${escape(entry.id)}" ${noteBusy?'disabled':''}>Eliminar</button></div>`:''}</article>`).join('')||'<p>Este material no tiene notas registradas.</p>'}</div>`}
+      <div class="inv-actions"><button type="button" class="btn btn-outline btn-sm" data-show-note="refresh" ${noteBusy||loading?'disabled':''}>Actualizar notas</button><button type="button" class="btn btn-outline btn-sm" data-show-note="close" ${noteBusy?'disabled':''}>Cerrar</button></div>`;
+    if(node)node.querySelector('.inv-dialog').innerHTML=html;else{
+      const dialog=modal('showroomNotesDialog',html),panel=dialog.querySelector('[role="dialog"]');panel.setAttribute('aria-labelledby','showroomNoteTitle');panel.style.width='min(660px,100%)';
+    }
+    if(noteStorageError)noteNotice();
+  }
+  async function noteRefresh(){
+    if(!noteDialog)return;
+    const current=noteDialog,request=++noteRequest;current.loading=true;noteRender();
+    try{
+      const response=await client().rpc('tms_showroom_notes_read',{p_code:current.code});
+      if(request!==noteRequest||noteDialog!==current||!noteGuard(current.account))return;
+      if(response.error)throw response.error;
+      if(!Array.isArray(response.data))throw Error('No se recibió el historial de notas.');
+      current.notes=response.data;current.loading=false;noteRender();return true;
+    }catch(error){
+      if(request!==noteRequest||noteDialog!==current||!noteGuard(current.account))return;
+      current.loading=false;noteRender();noteNotice(error.message||'No se pudo cargar el historial.',true);return false;
+    }
+  }
+  async function noteOpen(code){
+    if(!can('ver')||!noteAccount())throw Error('Inicia sesión para consultar las notas.');
+    if(noteBusy)return;
+    const account=noteAccount(),old=noteDraft?.account===account?noteDraft:noteLoadDraft(account);
+    if(old&&old.code!==code){
+      if(!confirm('Hay un borrador para '+old.code+'. ¿Descartarlo para abrir otra referencia?'))return;
+      noteSetDraft(null,account);
+    }else noteDraft=old;
+    noteDialog={code:String(code),account,notes:[],loading:false};await noteRefresh();
+  }
+  function noteBegin(id,action){
+    if(!noteDialog||!can('editar')||noteBusy)return;
+    const entry=noteDialog.notes.find(n=>n.id===id),account=noteAccount();
+    if(!entry||entry.authorId!==account)throw Error('Solo puedes modificar tus propias notas.');
+    if(noteDraft&&!confirm('¿Descartar el borrador actual?'))return;
+    if(action==='delete'&&!confirm('¿Eliminar tu nota del historial visible?'))return;
+    noteSetDraft({account,code:noteDialog.code,id,actionId:crypto.randomUUID(),action,revision:entry.revision,text:entry.text,submitted:false});noteRender();
+    if(action==='delete')noteSave().catch(error=>noteNotice(error.message,true));
+  }
+  async function noteSave(){
+    if(noteBusy||!noteDialog||!noteDraft||!noteDraft.text.trim())return;
+    const draft=noteDraft,account=draft.account;
+    if(!noteGuard(account)||!can('editar')||!user?.email)throw Error('Tu perfil no puede guardar esta nota.');
+    // Mark this exact action sent. A retry reuses the same UUID even when the
+    // HTTP response was lost. No stale edit is automatically rebased.
+    noteBusy=true;draft.submitted=true;noteSetDraft(draft,account);noteRender();noteNotice('Guardando…');
+    try{
+      const response=await client().rpc('tms_showroom_note_write',{p_code:draft.code,p_id:draft.id,p_action_id:draft.actionId,p_action:draft.action,p_expected_revision:draft.revision,p_note:draft.action==='delete'?null:draft.text.trim()});
+      if(!noteGuard(account)||noteDraft!==draft)return;
+      if(response.error)throw response.error;
+      if(response.data?.id!==draft.id||!Number.isInteger(response.data?.revision))throw Error('No se pudo confirmar el guardado. Reintenta con la misma solicitud.');
+      noteSetDraft(null,account);noteBusy=false;
+      const refreshed=await noteRefresh();if(noteGuard(account)&&noteDialog?.code===draft.code)noteNotice((draft.action==='delete'?'Nota eliminada.':draft.action==='edit'?'Nota actualizada.':'Nota guardada.')+(refreshed?'':' Pulsa Actualizar notas para consultar el historial.'),!refreshed);
+    }catch(error){
+      if(!noteGuard(account)||noteDraft!==draft)return;
+      noteBusy=false;noteRender();
+      const conflict=error.code==='40001';
+      noteNotice(conflict?'La nota cambió en otra sesión. Tu borrador se conserva; copia el texto y descarta el borrador antes de revisar la nueva versión.':(error.message||'No se pudo guardar. Reintenta la misma solicitud.'),true);
+    }finally{if(noteGuard(account))noteBusy=false;}
+  }
+  document.addEventListener('input',event=>{
+    if(event.target.id!=='showroomNoteText'||noteBusy||!noteDialog||!can('editar'))return;
+    const account=noteAccount();if(!noteGuard(account)||noteDialog.account!==account)return;
+    if(!noteDraft)noteDraft={account,code:noteDialog.code,id:crypto.randomUUID(),actionId:crypto.randomUUID(),action:'append',revision:0,text:'',submitted:false};
+    if(noteDraft.submitted||noteDraft.action==='delete')return;
+    noteDraft.text=event.target.value;
+    noteSetDraft(noteDraft.action==='append'&&!noteDraft.text.trim()?null:noteDraft,account);
+    event.target.form.querySelector('[type="submit"]').disabled=!!noteDialog.loading||!noteDraft?.text.trim();const discard=event.target.form.querySelector('[data-show-note="discard"]');discard.hidden=!noteDraft;discard.style.display=discard.hidden?'none':'';
+    if(noteStorageError)noteNotice();
+  });
+  document.addEventListener('submit',event=>{if(event.target.id==='showroomNoteForm'){event.preventDefault();noteSave().catch(error=>noteNotice(error.message,true));}});
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-show-note]');if(!button||button.disabled)return;
+    const actions={open:()=>noteOpen(button.dataset.code),close:noteClose,refresh:noteRefresh,edit:()=>noteBegin(button.dataset.id,'edit'),delete:()=>noteBegin(button.dataset.id,'delete'),discard:()=>{if(noteBusy)return;if(confirm(noteDraft?.submitted?'¿Descartar este borrador? Si llegó a guardarse, la nota seguirá en el historial.':'¿Descartar este borrador de nota?')){noteSetDraft(null);noteRender();}}};
+    try{Promise.resolve(actions[button.dataset.showNote]?.()).catch(error=>{if(noteDialog)noteNotice(error.message,true);else notify(error.message);});}catch(error){if(noteDialog)noteNotice(error.message,true);else notify(error.message);}
+  });
+
   const compactDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value.split('-').reverse().join('/'):value;
   function sourceCard(source,label){
     const s=data.sources[source];
@@ -81,10 +214,10 @@
       return;
     }
     const result=report(),s=result.summary;
-    mount.innerHTML=`<header class="inv-head"><div><h2>Inventario del showroom</h2></div><div class="inv-actions"><span id="showroomSyncStatus" class="inv-pill"></span><button class="btn btn-outline" data-show-inv="export" ${!result.ready?'disabled':''}>Exportar Excel completo</button></div></header><div id="showroomMessage" class="inv-notice" role="status" ${!message?'hidden':''}>${escape(message)}</div><div id="showroomSyncPanel" class="inv-notice" hidden></div><div class="inv-sources">${sourceCard('ct','SHOWROOM · CONTEO FÍSICO')}${sourceCard('ad','ÁLVAREZ · STOCK VIRTUAL')}</div>${result.ready?`<div class="inv-grid"><div class="inv-kpi"><span>Diferencias con valoración</span><strong>${money(s.grossImpactDop)}</strong><small>Impacto absoluto · no compensa sobrantes con faltantes</small></div><div class="inv-kpi"><span>Materiales con diferencias</span><strong>${number(s.differences)}</strong><small>${number(s.equal)} coinciden · ${number(s.materials)} en el cruce</small></div><div class="inv-kpi"><span>Pendientes de valoración</span><strong>${number(s.unvalued)}</strong><small>No se consideran impacto cero</small></div><div class="inv-kpi"><span>Diferencia neta valorada</span><strong>${money(s.netImpactDop)}</strong><small>Signo de Físico menos virtual</small></div></div>${registrationPanel(s)}${result.issues.map(issue=>`<div class="inv-notice">${escape(issue)}</div>`).join('')}${priorityPanels(result)}<section class="card"><div class="card-title">Conciliación y rectificación</div><div class="inv-toolbar"><input id="showroomSearch" type="search" placeholder="Buscar material, descripción o ubicación" aria-label="Buscar material, descripción o ubicación" value="${escape(filters.search)}"><select id="showroomStatus"><option value="differences">Con diferencias</option><option value="all">Todos</option><option value="equal">Coinciden</option><option value="pending_registration">Pendientes de alta</option><option value="pending_provisional">Pendientes P- / PV-</option><option value="only_ct">Solo físico</option><option value="not_counted">Sin conteo físico</option><option value="unvalued">Sin valoración</option><option value="unit_conflict">Unidades incompatibles</option></select><select id="showroomFollowup"><option value="">Todo el seguimiento</option>${Object.entries(workflow).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></div><div id="showroomResults"></div></section>`:`<div class="inv-notice" role="status">${data.sources.ct?'Carga el reporte virtual para comparar.':data.sources.ad?'Carga el conteo físico para comparar.':'Carga ambos reportes para comparar.'}</div>`}${!result.ready&&data.sources.ct?`<section class="card"><div class="card-title">Ubicaciones del conteo físico</div><div class="inv-toolbar"><input id="showroomSearch" type="search" aria-label="Buscar material, descripción o ubicación" placeholder="Buscar material, descripción o ubicación" value="${escape(filters.search)}"></div><div id="showroomPhysicalLocations"></div></section>`:''}<details class="card inv-method"><summary>Método de valoración y opciones de carga</summary><p><strong>Consolidación:</strong> cada material suma todas sus cantidades y todos sus valores virtuales. El costo ponderado se calcula después de consolidar: valor total virtual en DOP ÷ cantidad virtual. La diferencia es Físico − virtual; el impacto para priorizar es su valor absoluto × costo ponderado. El costo no se redondea antes del cálculo; el impacto de cada material se redondea a centavos. No se utiliza un valor físico ni una tasa de cambio supuesta.</p><p><strong>Carga directa disponible:</strong> Excel XLSX/XLS o CSV. Revisa hoja, columnas, unidad y fecha antes de confirmar. Cada reporte sustituye la fuente seleccionada; no se acumulan las dos versiones del mismo inventario.</p><p><strong>Carpeta en la nube:</strong> puede alimentar el mismo proceso cuando se defina Drive, OneDrive u otro proveedor, la carpeta y sus permisos. Requiere una conexión y un sincronizador; esta pantalla no simula esa conexión. Por ahora, los archivos se procesan al cargarlos y el inventario consolidado se guarda de forma privada en el TMS.</p><p>El seguimiento documenta la revisión; no modifica SAP ni el archivo de conteo. Un nuevo par de reportes inicia su propio seguimiento.</p></details>`;
+    mount.innerHTML=`<header class="inv-head"><div><h2>Inventario del showroom</h2></div><div class="inv-actions"><span id="showroomSyncStatus" class="inv-pill"></span><button type="button" class="btn btn-outline btn-sm" id="showroomNoteResume" data-show-note="open" data-code="" hidden style="display:none">Borrador de nota</button><button class="btn btn-outline" data-show-inv="export" ${!result.ready?'disabled':''}>Exportar Excel completo</button></div></header><div id="showroomMessage" class="inv-notice" role="status" ${!message?'hidden':''}>${escape(message)}</div><div id="showroomSyncPanel" class="inv-notice" hidden></div><div class="inv-sources">${sourceCard('ct','SHOWROOM · CONTEO FÍSICO')}${sourceCard('ad','ÁLVAREZ · STOCK VIRTUAL')}</div>${result.ready?`<div class="inv-grid"><div class="inv-kpi"><span>Diferencias con valoración</span><strong>${money(s.grossImpactDop)}</strong><small>Impacto absoluto · no compensa sobrantes con faltantes</small></div><div class="inv-kpi"><span>Materiales con diferencias</span><strong>${number(s.differences)}</strong><small>${number(s.equal)} coinciden · ${number(s.materials)} en el cruce</small></div><div class="inv-kpi"><span>Pendientes de valoración</span><strong>${number(s.unvalued)}</strong><small>No se consideran impacto cero</small></div><div class="inv-kpi"><span>Diferencia neta valorada</span><strong>${money(s.netImpactDop)}</strong><small>Signo de Físico menos virtual</small></div></div>${registrationPanel(s)}${result.issues.map(issue=>`<div class="inv-notice">${escape(issue)}</div>`).join('')}${priorityPanels(result)}<section class="card"><div class="card-title">Conciliación y rectificación</div><div class="inv-toolbar"><input id="showroomSearch" type="search" placeholder="Buscar material, descripción o ubicación" aria-label="Buscar material, descripción o ubicación" value="${escape(filters.search)}"><select id="showroomStatus"><option value="differences">Con diferencias</option><option value="all">Todos</option><option value="equal">Coinciden</option><option value="pending_registration">Pendientes de alta</option><option value="pending_provisional">Pendientes P- / PV-</option><option value="only_ct">Solo físico</option><option value="not_counted">Sin conteo físico</option><option value="unvalued">Sin valoración</option><option value="unit_conflict">Unidades incompatibles</option></select><select id="showroomFollowup"><option value="">Todo el seguimiento</option>${Object.entries(workflow).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></div><div id="showroomResults"></div></section>`:`<div class="inv-notice" role="status">${data.sources.ct?'Carga el reporte virtual para comparar.':data.sources.ad?'Carga el conteo físico para comparar.':'Carga ambos reportes para comparar.'}</div>`}${!result.ready&&data.sources.ct?`<section class="card"><div class="card-title">Ubicaciones del conteo físico</div><div class="inv-toolbar"><input id="showroomSearch" type="search" aria-label="Buscar material, descripción o ubicación" placeholder="Buscar material, descripción o ubicación" value="${escape(filters.search)}"></div><div id="showroomPhysicalLocations"></div></section>`:''}<details class="card inv-method"><summary>Método de valoración y opciones de carga</summary><p><strong>Consolidación:</strong> cada material suma todas sus cantidades y todos sus valores virtuales. El costo ponderado se calcula después de consolidar: valor total virtual en DOP ÷ cantidad virtual. La diferencia es Físico − virtual; el impacto para priorizar es su valor absoluto × costo ponderado. El costo no se redondea antes del cálculo; el impacto de cada material se redondea a centavos. No se utiliza un valor físico ni una tasa de cambio supuesta.</p><p><strong>Carga directa disponible:</strong> Excel XLSX/XLS o CSV. Revisa hoja, columnas, unidad y fecha antes de confirmar. Cada reporte sustituye la fuente seleccionada; no se acumulan las dos versiones del mismo inventario.</p><p><strong>Carpeta en la nube:</strong> puede alimentar el mismo proceso cuando se defina Drive, OneDrive u otro proveedor, la carpeta y sus permisos. Requiere una conexión y un sincronizador; esta pantalla no simula esa conexión. Por ahora, los archivos se procesan al cargarlos y el inventario consolidado se guarda de forma privada en el TMS.</p><p>El seguimiento documenta la revisión; no modifica SAP ni el archivo de conteo. Un nuevo par de reportes inicia su propio seguimiento.</p></details>`;
     const status=document.getElementById('showroomStatus');if(status)status.value=filters.status;
     const followup=document.getElementById('showroomFollowup');if(followup)followup.value=filters.followup;
-    renderTable();syncStatus(sync?sync.getState():syncState);window.ShowroomCounts?.mount();
+    renderTable();noteHeaderDraft();syncStatus(sync?sync.getState():syncState);window.ShowroomCounts?.mount();
   }
   function registrationPanel(summary){
     if(!summary.pendingRegistration)return '';
@@ -94,9 +227,9 @@
     const ranks=window.ShowroomCountDomain.priorities(result);
     const panel=(title,rows,scenario)=>{
       const maximum=Math.max(0,...rows.map(row=>Math.abs(row.signedImpactDop)));
-      return `<section class="card inv-top-panel inv-top-${scenario}" data-scenario="${scenario}"><div class="card-title">${title}</div><p class="inv-muted">${scenario==='surplus'?'Se contó más que el stock virtual.':'Se contó menos que el stock virtual.'} Ordenado de mayor a menor impacto económico.</p><div class="table-wrap"><table class="inv-table"><thead><tr><th>Material / impacto</th><th class="inv-number">Físico − virtual</th><th class="inv-number">Importe DOP</th><th>Conteo</th></tr></thead><tbody>${rows.map(row=>`<tr><td><strong>${escape(row.code)}</strong><small>${escape(row.description)}</small><div class="inv-priority-bar" aria-hidden="true"><i style="width:${maximum?Math.max(1,Math.abs(row.signedImpactDop)/maximum*100):0}%"></i></div></td><td class="inv-number inv-top-value">${row.difference>0?'+':''}${number(row.difference)}</td><td class="inv-number inv-top-value">${row.signedImpactDop>0?'+':''}${money(row.signedImpactDop)}</td><td><span class="inv-pill">Obligatorio</span></td></tr>`).join('')||'<tr><td colspan="4">No hay diferencias valoradas de este signo.</td></tr>'}</tbody></table></div></section>`;
+      return `<section class="card inv-top-panel inv-top-${scenario}" data-scenario="${scenario}"><div class="card-title">${title}</div><p class="inv-muted">${scenario==='surplus'?'Se contó más que el stock virtual.':'Se contó menos que el stock virtual.'} Ordenado de mayor a menor impacto económico.</p><div class="table-wrap"><table class="inv-table"><thead><tr><th>Material / impacto</th><th class="inv-number">Físico − virtual</th><th class="inv-number">Importe DOP</th><th>Conteo</th></tr></thead><tbody>${rows.map(row=>`<tr><td><strong>${escape(row.code)}</strong><small>${escape(row.description)}</small>${notesButton(row.code)}<div class="inv-priority-bar" aria-hidden="true"><i style="width:${maximum?Math.max(1,Math.abs(row.signedImpactDop)/maximum*100):0}%"></i></div></td><td class="inv-number inv-top-value">${row.difference>0?'+':''}${number(row.difference)}</td><td class="inv-number inv-top-value">${row.signedImpactDop>0?'+':''}${money(row.signedImpactDop)}</td><td><span class="inv-pill">Obligatorio</span></td></tr>`).join('')||'<tr><td colspan="4">No hay diferencias valoradas de este signo.</td></tr>'}</tbody></table></div></section>`;
     };
-    return `<div class="inv-priority-columns">${panel('Top 10 sobrantes · mayor importe positivo',ranks.positive,'surplus')}${panel('Top 20 faltantes · importes más negativos',ranks.negative,'shortage')}</div><div class="inv-notice">Estos ${ranks.mandatory.length} artículos alimentan el conteo guiado obligatorio. La cantidad física se valida antes de documentar un alta o ajuste en Álvarez.</div>${ranks.unvalued.length?`<section class="card"><div class="card-title">Sobrantes sin valoración virtual · ${ranks.unvalued.length} materiales</div><p class="inv-muted">No se ordenan como si tuvieran costo cero. Puedes verificar su existencia y preparar su alta en Álvarez.</p><div class="table-wrap"><table class="inv-table"><thead><tr><th>Material</th><th>Cantidad sobrante</th><th>Acción</th></tr></thead><tbody>${ranks.unvalued.slice(0,10).map(row=>`<tr><td><strong>${escape(row.code)}</strong><small>${escape(row.description)}</small></td><td>${number(row.difference)}</td><td>${can('editar')?`<button class="btn btn-outline btn-sm" data-show-count="require" data-code="${escape(row.code)}">Añadir al guiado</button>`:'Sin valoración'}</td></tr>`).join('')}</tbody></table></div><p class="inv-muted">Se muestran los 10 de mayor cantidad. La conciliación conserva todos los materiales sin valoración.</p></section>`:''}`;
+    return `<div class="inv-priority-columns">${panel('Top 10 sobrantes · mayor importe positivo',ranks.positive,'surplus')}${panel('Top 20 faltantes · importes más negativos',ranks.negative,'shortage')}</div><div class="inv-notice">Estos ${ranks.mandatory.length} artículos alimentan el conteo guiado obligatorio. La cantidad física se valida antes de documentar un alta o ajuste en Álvarez.</div>${ranks.unvalued.length?`<section class="card"><div class="card-title">Sobrantes sin valoración virtual · ${ranks.unvalued.length} materiales</div><p class="inv-muted">No se ordenan como si tuvieran costo cero. Puedes verificar su existencia y preparar su alta en Álvarez.</p><div class="table-wrap"><table class="inv-table"><thead><tr><th>Material</th><th>Cantidad sobrante</th><th>Acción</th></tr></thead><tbody>${ranks.unvalued.slice(0,10).map(row=>`<tr><td><strong>${escape(row.code)}</strong><small>${escape(row.description)}</small>${notesButton(row.code)}</td><td>${number(row.difference)}</td><td>${can('editar')?`<button class="btn btn-outline btn-sm" data-show-count="require" data-code="${escape(row.code)}">Añadir al guiado</button>`:'Sin valoración'}</td></tr>`).join('')}</tbody></table></div><p class="inv-muted">Se muestran los 10 de mayor cantidad. La conciliación conserva todos los materiales sin valoración.</p></section>`:''}`;
   }
   async function editInventory(change){
     if(!can('editar'))throw new Error('Tu rol no puede modificar conteos o datos de inventario.');
@@ -135,14 +268,14 @@
       return list.filter(position=>!query||[row.code,row.description,positionLabel(position)].some(value=>searchKey(value).includes(query))).map(position=>({row,position}));
     });
     const pages=Math.max(1,Math.ceil(rows.length/100));filters.page=Math.max(0,Math.min(filters.page,pages-1));
-    const body=rows.slice(filters.page*100,(filters.page+1)*100).map(({row,position})=>'<tr><td><strong>'+escape(row.code)+'</strong></td><td>'+escape(row.description)+'</td><td class="inv-number">'+escape(positionQuantity(position))+'</td><td>'+escape(positionLabel(position))+'</td></tr>').join('');
+    const body=rows.slice(filters.page*100,(filters.page+1)*100).map(({row,position})=>'<tr><td><strong>'+escape(row.code)+'</strong> '+notesButton(row.code)+'</td><td>'+escape(row.description)+'</td><td class="inv-number">'+escape(positionQuantity(position))+'</td><td>'+escape(positionLabel(position))+'</td></tr>').join('');
     mount.innerHTML='<div class="table-wrap"><table class="inv-table"><thead><tr><th>Material</th><th>Descripción</th><th class="inv-number">Cantidad</th><th>Ubicación</th></tr></thead><tbody>'+(body||'<tr><td colspan="4">No hay materiales con esta búsqueda.</td></tr>')+'</tbody></table></div><div class="inv-pagination"><span>'+number(rows.length)+' registros · Página '+(filters.page+1)+' de '+pages+'</span><div class="inv-actions"><button class="btn btn-outline btn-sm" data-show-inv="prev" '+(!filters.page?'disabled':'')+'>Anterior</button><button class="btn btn-outline btn-sm" data-show-inv="next" '+(filters.page>=pages-1?'disabled':'')+'>Siguiente</button></div></div>';
   }
   function renderTable(){
     const mount=document.getElementById('showroomResults');if(!mount){renderPhysicalLookup();return;}
     const rows=filteredRows(),pages=Math.max(1,Math.ceil(rows.length/100));filters.page=Math.min(filters.page,pages-1);
     const visible=rows.slice(filters.page*100,(filters.page+1)*100);
-    mount.innerHTML=`<div class="table-wrap"><table class="inv-table"><thead><tr><th>Material / descripción</th><th>Ubicación</th><th class="inv-number">Físico</th><th class="inv-number">Virtual</th><th class="inv-number">Físico − virtual</th><th class="inv-number">Costo virtual / unidad</th><th class="inv-number">Impacto absoluto DOP</th><th>Seguimiento</th></tr></thead><tbody>${visible.map(row=>{const follow=getCase(row.code);return `<tr><td><strong>${escape(row.code)}</strong><small>${escape(row.description)}</small><span class="inv-unit">${escape(row.unit)} · ${row.pendingRegistration?'Pendiente de alta':statuses[row.status]}</span>${row.pendingRegistration?`<small class="show-registration-text">Pendiente de alta en virtual${row.provisionalCode?' · prefijo P- / PV-, revisar referencia':''}</small>`:''}${row.issues.length?`<small>${escape(row.issues.join(' '))}</small>`:''}</td><td>${locationMarkup(row.ct)}</td><td class="inv-number">${number(row.ctQty)}<small>${row.ct?row.ct.rowCount+' filas':'No registrado'}</small></td><td class="inv-number">${row.ad?number(row.adQty):'—'}<small>${row.ad?row.ad.rowCount+' filas':'No registrado'}</small></td><td class="inv-number ${row.difference?'inv-delta':''}">${row.difference>0?'+':''}${number(row.difference)}</td><td class="inv-number">${unitMoney(row.unitCostDop)}</td><td class="inv-number"><strong>${money(row.impactDop)}</strong></td><td><span class="inv-pill">${workflow[follow.status]||workflow.pendiente}</span>${follow.owner?`<small>${escape(follow.owner)}</small>`:''}<button class="btn btn-outline btn-sm" data-show-inv="case" data-code="${escape(row.code)}">${can('editar')?'Revisar':'Ver detalle'}</button></td></tr>`;}).join('')||'<tr><td colspan="8">No hay materiales con estos filtros.</td></tr>'}</tbody></table></div><div class="inv-pagination"><span>${number(rows.length)} materiales · Página ${filters.page+1} de ${pages}</span><div class="inv-actions"><button class="btn btn-outline btn-sm" data-show-inv="prev" ${!filters.page?'disabled':''}>Anterior</button><button class="btn btn-outline btn-sm" data-show-inv="next" ${filters.page>=pages-1?'disabled':''}>Siguiente</button></div></div>`;
+    mount.innerHTML=`<div class="table-wrap"><table class="inv-table"><thead><tr><th>Material / descripción</th><th>Ubicación</th><th class="inv-number">Físico</th><th class="inv-number">Virtual</th><th class="inv-number">Físico − virtual</th><th class="inv-number">Costo virtual / unidad</th><th class="inv-number">Impacto absoluto DOP</th><th>Seguimiento</th></tr></thead><tbody>${visible.map(row=>{const follow=getCase(row.code);return `<tr><td><strong>${escape(row.code)}</strong><small>${escape(row.description)}</small><span class="inv-unit">${escape(row.unit)} · ${row.pendingRegistration?'Pendiente de alta':statuses[row.status]}</span>${row.pendingRegistration?`<small class="show-registration-text">Pendiente de alta en virtual${row.provisionalCode?' · prefijo P- / PV-, revisar referencia':''}</small>`:''}${row.issues.length?`<small>${escape(row.issues.join(' '))}</small>`:''}</td><td>${locationMarkup(row.ct)}</td><td class="inv-number">${number(row.ctQty)}<small>${row.ct?row.ct.rowCount+' filas':'No registrado'}</small></td><td class="inv-number">${row.ad?number(row.adQty):'—'}<small>${row.ad?row.ad.rowCount+' filas':'No registrado'}</small></td><td class="inv-number ${row.difference?'inv-delta':''}">${row.difference>0?'+':''}${number(row.difference)}</td><td class="inv-number">${unitMoney(row.unitCostDop)}</td><td class="inv-number"><strong>${money(row.impactDop)}</strong></td><td><span class="inv-pill">${workflow[follow.status]||workflow.pendiente}</span>${follow.owner?`<small>${escape(follow.owner)}</small>`:''}<button class="btn btn-outline btn-sm" data-show-inv="case" data-code="${escape(row.code)}">${can('editar')?'Revisar':'Ver detalle'}</button>${notesButton(row.code)}</td></tr>`;}).join('')||'<tr><td colspan="8">No hay materiales con estos filtros.</td></tr>'}</tbody></table></div><div class="inv-pagination"><span>${number(rows.length)} materiales · Página ${filters.page+1} de ${pages}</span><div class="inv-actions"><button class="btn btn-outline btn-sm" data-show-inv="prev" ${!filters.page?'disabled':''}>Anterior</button><button class="btn btn-outline btn-sm" data-show-inv="next" ${filters.page>=pages-1?'disabled':''}>Siguiente</button></div></div>`;
   }
   async function sha(value){const bytes=typeof value==='string'?new TextEncoder().encode(value):value;const hash=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(hash)].map(value=>value.toString(16).padStart(2,'0')).join('');}
   async function prepareImport(source,file){
@@ -286,11 +419,18 @@
     const actions={'pending-registration':()=>showRegistration('pending_registration'),'pending-provisional':()=>showRegistration('pending_provisional'),preview:previewImport,confirm:confirmImport,'cancel-import':cancelImport,'case':()=>openCase(button.dataset.code),'save-case':saveCase,'close-case':()=>{editor=null;document.getElementById('showroomCaseDialog')?.remove();sync?.markDirty();sync?.refresh().catch(()=>{});},export:exportExcel,backup:downloadBackup,prev:()=>{filters.page--;renderTable();},next:()=>{filters.page++;renderTable();},reload:async()=>{if(syncState.conflict&&!confirm('¿Cargar la versión compartida? Puedes descargar tu copia antes de continuar.'))return;pending=null;editor=null;document.getElementById('showroomImportDialog')?.remove();document.getElementById('showroomCaseDialog')?.remove();if(sync?.getState().revision===null)await start();else if(syncState.conflict){await sync.discardAndReload();window.ShowroomCounts?.discardDraft();window.ShowroomCounts?.mount();}else if(sync?.getState().dirty)await save();else await sync?.refresh();notify('Versión compartida del inventario actualizada.');}};
     try{Promise.resolve(actions[button.dataset.showInv]?.()).catch(error=>notify(error.message));}catch(error){notify(error.message);}
   });
-  window.addEventListener('beforeunload',event=>{if(hasDraft()||sync?.getState().dirty){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{if(hasDraft()||sync?.getState().dirty||noteDraft&&noteStorageError){event.preventDefault();event.returnValue='';}});
   window.addEventListener('tms-permissions-changed',()=>{
+    if(!can('ver'))noteReset();else if(!can('editar')&&noteDialog)noteRender();
     if(!can('ver')&&sync){sync.stop();data=empty();user=null;pending=null;editor=null;document.getElementById('showroomImportDialog')?.remove();document.getElementById('showroomCaseDialog')?.remove();render();}
   });
-  client()?.auth.onAuthStateChange?.((event,session)=>{if(user&&(event==='SIGNED_OUT'||session?.user&&session.user.id!==user.id)){sync?.stop();data=empty();user=null;}});
+  client()?.auth.onAuthStateChange?.((event,session)=>{if(user&&(event==='SIGNED_OUT'||session?.user&&session.user.id!==user.id)){sync?.stop();data=empty();user=null;noteReset();}});
+  // Hide the overlay when navigating to another module, but retain the tiny
+  // draft so the user can return without affecting another view's save action.
+  const showroomView=document.getElementById('showroom');
+  if(showroomView&&typeof MutationObserver!=='undefined')new MutationObserver(()=>{
+    if(!showroomView.classList.contains('active')&&noteDialog)noteHide();
+  }).observe(showroomView,{attributes:true,attributeFilter:['class','hidden']});
   const previousSave=window.guardarCambiosVistaActual;
   window.guardarCambiosVistaActual=function(){if(document.querySelector('.view.active')?.id==='showroom')return save().catch(error=>notify(error.message));return previousSave?previousSave():window.guardarEnSupabase();};
   window.TMSShowroom={edit:editInventory,currentUser:()=>user,can,markDraft:()=>sync?.markDirty(),pairKey,open,start,render,prepareImport,confirmImport,save,getReport:report,getState:()=>copy(data),getSyncState:()=>sync?.getState()||syncState};
