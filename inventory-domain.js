@@ -237,15 +237,35 @@
     const result=current||compare(ct,ad);
     if(!result.ready)return null;
     const scope=JSON.stringify([ctBasis,scopeList(ct.materials.flatMap(row=>row.warehouses||[])),scopeList(ad.materials.flatMap(row=>row.warehouses||[])),scopeList(ad.stockTypes),[normalizeUnit(ct.unitDefault||'UND'),normalizeUnit(ad.unitDefault||'UND')]]);
-    return {date:ct.asOf,scope,ct:ct.semanticHash,ad:ad.semanticHash,materials:result.summary.materials,differences:result.rows.filter(row=>Number.isFinite(row.difference)&&row.difference!==0).length,unitConflicts:result.summary.unitConflicts};
+    const {summary:m}=result;
+    // Persist the actual valuation at this exact cut; never invent values for older points.
+    const gross=m.valued===0&&m.unvalued>0?null:m.grossImpactDop;
+    const net=m.valued===0&&m.unvalued>0?null:m.netImpactDop;
+    return {date:ct.asOf,scope,ct:ct.semanticHash,ad:ad.semanticHash,materials:m.materials,differences:result.rows.filter(row=>Number.isFinite(row.difference)&&row.difference!==0).length,unitConflicts:m.unitConflicts,unvalued:m.unvalued,valued:m.valued,grossImpactDop:gross,netImpactDop:net};
   }
   function reconciliationHistory(points,point){
     const heads=new Map();
     for(const item of [...(Array.isArray(points)?points:[]),point]){
       if(!item||!cutDate(item.date)||typeof item.scope!=='string'||!item.ct||!item.ad||![item.materials,item.differences,item.unitConflicts].every(n=>Number.isSafeInteger(n)&&n>=0)||item.differences+item.unitConflicts>item.materials)continue;
-      heads.set(item.scope+'|'+item.date,item);
+      const key=item.scope+'|'+item.date,previous=heads.get(key);
+      // A refresh of the identical CT/AD fingerprints may enrich legacy points but must
+      // not erase their recorded exchange rate. A different pair must not inherit it.
+      heads.set(key,previous&&previous.ct===item.ct&&previous.ad===item.ad?{...previous,...item}:item);
     }
     return [...heads.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-120);
   }
-  return {parseCsv,parseNumber,normalizeCode,normalizeUnit,detectLayout,consolidate,compare,reconciliationPoint,reconciliationHistory};
+  function valuationPoint(point,rate){
+    if(!point||!Number.isFinite(rate)||rate<=0)throw new Error('Indica una tasa DOP por USD mayor que cero.');
+    const usd=value=>Number.isFinite(value)?Math.round((value/rate+Number.EPSILON)*100)/100:null;
+    return {...point,usdRate:rate,grossImpactUsd:usd(point.grossImpactDop),netImpactUsd:usd(point.netImpactDop)};
+  }
+  function comparablePoint(history,point){
+    if(!point)return null;
+    const prev=reconciliationHistory(history,null).find(p=>p.scope===point.scope&&p.date===point.date);
+    // An individual replacement can transiently mix two same-date reports.
+    // Wait until both identities change or the exact saved pair is restored.
+    if(prev&&((prev.ct===point.ct)!==(prev.ad===point.ad)))return null;
+    return point;
+  }
+  return {parseCsv,parseNumber,normalizeCode,normalizeUnit,detectLayout,consolidate,compare,reconciliationPoint,reconciliationHistory,valuationPoint,comparablePoint};
 });

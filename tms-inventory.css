@@ -146,3 +146,48 @@
 #articleCommentsCard .article-manual-form label { font-size:.8125rem; font-weight:600; }
 
 #articleCommentsCard .article-own-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-top:4px} #articleCommentsCard .article-own-actions .btn{font-size:.75rem;padding:4px 8px}
+
+/* Additional cut metrics; keep existing compact visual language. */
+body #inventoryMount .inv-trend-expanded li{grid-template-columns:90px minmax(100px,1fr) minmax(0,2fr);gap:8px 12px;border-bottom:1px solid var(--border);padding:5px 0;align-items:center}
+body #inventoryMount .inv-trend-expanded .inv-trend-main{min-width:0;display:grid;gap:4px}
+body #inventoryMount .inv-trend-expanded .inv-trend-value{font-size:.78rem;text-align:left;overflow-wrap:anywhere}
+body #inventoryMount .inv-trend-metrics{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,.65fr)) repeat(2,minmax(0,1fr));gap:6px 10px;align-items:start}
+body #inventoryMount .inv-trend-metrics div{min-width:0;text-align:right}
+body #inventoryMount .inv-trend-metrics dt{color:var(--muted);font-size:.66rem}
+body #inventoryMount .inv-trend-metrics dd{margin:1px 0 0;font-size:.78rem;font-weight:700;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body #inventoryMount .inv-trend-metrics small{font-size:.63rem;color:var(--muted)}
+body #inventoryMount .inv-trend-method{font-size:.76rem;margin-top:10px}
+body #inventoryMount .inv-trend-method summary{cursor:pointer;font-weight:650;color:var(--primary)}
+body #inventoryMount .inv-trend-method p{font-size:.76rem;line-height:1.45;color:var(--muted)}
+body #inventoryMount .inv-top-panel .inv-rank-stock{display:grid;gap:1px;font-size:.70rem;color:var(--muted);line-height:1.15;font-weight:500;white-space:nowrap}
+@media(max-width:700px){
+  body #inventoryMount .inv-trend-expanded li{grid-template-columns:82px minmax(0,1fr);gap:5px 8px}
+  body #inventoryMount .inv-trend-expanded .inv-trend-value{text-align:right}
+  body #inventoryMount .inv-trend-metrics{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,.65fr)) repeat(2,minmax(0,1fr));gap:5px}
+  body #inventoryMount .inv-trend-metrics div{text-align:left}
+  body #inventoryMount .inv-trend-metrics dd{font-size:.73rem}
+  body #inventoryMount .inv-top-panel .inv-rank-stock{font-size:.64rem;white-space:normal;overflow-wrap:anywhere}
+}
+body #inventoryMount .inv-trend-expanded time{font-size:.83rem;white-space:nowrap}
+body #inventoryMount .inv-priority-columns{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}
+body #inventoryMount .inv-top-panel{min-width:0}
+body #inventoryMount .inv-top-panel .table-wrap{max-width:100%}
+body #inventoryMount .inv-top-panel .inv-table{table-layout:fixed;width:100%;min-width:0}
+body #inventoryMount .inv-top-panel :is(th,td){padding:7px 6px;min-width:0;overflow-wrap:anywhere;white-space:normal}
+body #inventoryMount .inv-top-panel th:nth-child(1){width:39%}
+body #inventoryMount .inv-top-panel th:nth-child(2){width:19%}
+body #inventoryMount .inv-top-panel th:nth-child(3){width:25%}
+body #inventoryMount .inv-top-panel th:nth-child(4){width:17%}
+body #inventoryMount .inv-top-panel .inv-pill{font-size:.64rem;padding:3px 5px}
+body #inventoryMount .inv-top-panel .inv-priority-bar{min-width:0;height:5px;margin-top:4px}
+body #inventoryMount .inv-top-panel .inv-rank-stock{white-space:normal}
+@media(max-width:950px){body #inventoryMount .inv-priority-columns{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){
+  body #inventoryMount .inv-top-panel th:nth-child(1){width:42%}
+  body #inventoryMount .inv-top-panel th:nth-child(2){width:22%}
+  body #inventoryMount .inv-top-panel th:nth-child(3){width:36%}
+  body #inventoryMount .inv-top-panel :is(th,td){padding:5px}
+}
+body #inventoryMount .inv-top-panel .inv-pill{white-space:nowrap}
+body #inventoryMount .inv-top-panel .inv-rank-usd{font-size:.69rem;line-height:1.15;color:var(--muted);margin-top:3px;font-weight:500;overflow-wrap:anywhere}
+@media(max-width:700px){body #inventoryMount .inv-top-panel .inv-rank-usd{font-size:.65rem}}

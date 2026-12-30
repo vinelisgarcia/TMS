@@ -13,7 +13,7 @@
     return Number.isFinite(rate) && rate > 0 ? rate : null;
   };
   const displayUsd = value => {
-    const rate = displayRate(usdRate);
+    const rate = usdRate.trim() ? displayRate(usdRate) : (savedPoint()?.usdRate ?? null);
     return value !== null && value !== '' && Number.isFinite(Number(value)) && rate ? equivalentFormat.format(Number(value) / rate) : '—';
   };
   function currencyValue(value) {
@@ -28,7 +28,8 @@
     return currencyValue(amount) + partial;
   }
   function rateControl() {
-    return `<div class="inv-rate-display"><label for="inventoryUsdRate">Tasa DOP por 1 USD</label><input id="inventoryUsdRate" type="text" inputmode="decimal" autocomplete="off" maxlength="13" placeholder="Ingresar tasa" value="${escape(usdRate)}" aria-describedby="inventoryUsdHint"><small id="inventoryUsdHint">El equivalente en USD es solo de consulta.</small></div>`;
+    const point=currentPoint(),saved=point&&savedPoint(point);
+    return `<div class="inv-rate-display"><label for="inventoryUsdRate">Tasa DOP por 1 USD</label><input id="inventoryUsdRate" type="text" inputmode="decimal" autocomplete="off" maxlength="13" placeholder="Ingresar tasa" value="${escape(usdRate||saved?.usdRate||'')}" aria-describedby="inventoryUsdHint">${can('editar')&&point?`<button class="btn btn-outline btn-sm" data-inv="save-rate" data-pair="${escape(pairKey())}">Guardar tasa del corte</button>`:''}<small id="inventoryUsdHint">${saved?.usdRate?'Tasa registrada para este corte.':'USD de consulta; guarda la tasa para conservar el equivalente histórico.'}</small></div>`;
   }
   const unitMoney=value=>value===null||value===undefined?'Sin valoración':new Intl.NumberFormat('es-DO',{style:'currency',currency:'DOP',minimumFractionDigits:2,maximumFractionDigits:6}).format(value);
   const can=action=>!!(window.TMSAuditCore&&window.TMSAuditCore.hasPermission('inventario',action));
@@ -55,7 +56,7 @@
     if(!sync)sync=window.TMSSessionSync.create({snapshotCache:window.TMSSnapshotCache,
       namespace:'tms_inventory',getSnapshotRpc:'tms_inventory_get_snapshot',saveSnapshotRpc:'tms_inventory_save_snapshot',selectSaveRequest:window.InventoryCommentSave?.select,realtimeTable:'tms_inventory_sync_state',getClient:client,
       capture:()=>({tms_inventory_state:[{id:true,payload:copy(data)}]}),
-      applySnapshot:snapshot=>{const row=snapshot.tables?.tms_inventory_state?.[0];if(!row?.payload)throw new Error('No se recibió el inventario compartido.');data=copy(row.payload);render();},
+      applySnapshot:snapshot=>{const row=snapshot.tables?.tms_inventory_state?.[0];if(!row?.payload)throw new Error('No se recibió el inventario compartido.');const oldPair=pairKey();data=copy(row.payload);if(pairKey()!==oldPair)usdRate='';render();},
       onStatus:syncStatus,hasDraft,
       captureDrafts:()=>[...(editor?[{type:'case',code:editor,values:readCaseForm(),movement:window.InventoryTrace?.readCase()}]:[]),...(window.InventoryCounts?.captureDrafts()||[]),...(window.InventoryTrace?.captureDrafts()||[])],
       restoreDrafts:drafts=>{window.InventoryCounts?.restoreDrafts(drafts);const draft=drafts?.find(row=>row.type==='case');if(draft){openCase(draft.code);Object.entries(draft.values).forEach(([key,value])=>{const el=document.getElementById('inventoryCase_'+key);if(el)el.value=value;});window.InventoryTrace?.restoreCase(draft.movement);}window.InventoryTrace?.restoreDrafts(drafts);}
@@ -89,20 +90,44 @@
       <div class="inv-actions">${can('importar')||can('editar')?`<label class="btn btn-outline" for="inventory${source.toUpperCase()}File">${s?'Reemplazar reporte':'Seleccionar reporte'}</label><input id="inventory${source.toUpperCase()}File" type="file" accept=".xlsx,.xls,.csv,.txt" data-inv-file="${source}" style="display:none">`:''}</div>
       ${s?`<details class="inv-source-details"><summary>Detalles del reporte</summary><strong>${escape(s.fileName)}</strong><p>${number(s.acceptedRowCount)} filas · ${number(s.repeatedMaterials)} referencias consolidadas${ware?' · Almacén '+escape(ware):''}</p>${s.stockTypes?.length?`<p>Tipo de stock: ${escape(s.stockTypes.join(', '))}</p>`:''}${s.filteredRows?`<p>${number(s.filteredRows)} filas excluidas por alcance</p>`:''}${s.valuationExceptions?.length?`<p>${number(s.valuationExceptions.length)} excepciones de valoración aceptadas</p>`:''}</details>`:''}</section>`;
   }
-  function currentPoint(result){
-    return data.settings?.sameScope===false?null:D.reconciliationPoint(data.sources.ct,data.sources.ad,result);
+  function savedPoint(point){
+    return (data.settings?.reconciliationHistory||[]).find(p=>p.ct===(point?.ct||data.sources.ct?.semanticHash)&&p.ad===(point?.ad||data.sources.ad?.semanticHash)&&(!point||p.scope===point.scope&&p.date===point.date));
   }
-  function trendPanel(result){
+  function currentPoint(result){
+    if(data.settings?.sameScope===false)return null;
+    const point=D.comparablePoint(data.settings?.reconciliationHistory,D.reconciliationPoint(data.sources.ct,data.sources.ad,result));
+    if(!point)return null;
+    const saved=savedPoint(point);
+    return saved?.usdRate?D.valuationPoint(point,saved.usdRate):point;
+  }
+  function historyPoints(result){
     const now=currentPoint(result),saved=D.reconciliationHistory(data.settings?.reconciliationHistory,now);
-    const scope=now?.scope||saved.at(-1)?.scope,points=saved.filter(item=>item.scope===scope).slice(-12),top=Math.max(1,...points.map(p=>p.differences));
+    const scope=now?.scope||saved.at(-1)?.scope;
+    return {now,points:saved.filter(item=>item.scope===scope)};
+  }
+  const historyMoney=value=>Number.isFinite(value)?equivalentFormat.format(value):'—';
+  function trendPanel(result){
+    const {now,points:all}=historyPoints(result),points=all.slice(-12),top=Math.max(1,...points.map(p=>p.differences));
     const newest=points.at(-1),previous=points.at(-2);
     const delta=newest&&previous?newest.differences-previous.differences:null;
-    const missing=(!now&&data.sources.ct&&data.sources.ad)?'El corte actual no se incorpora: compara ambos reportes del mismo día y alcance.':'';
+    const missing=(!now&&data.sources.ct&&data.sources.ad)?'Corte actual no registrado: verifica que ambos reportes correspondan al mismo corte y alcance.':'';
     const signal=delta===null?'':delta===0?'Sin cambio frente al corte anterior':`${delta>0?'+':'−'}${number(Math.abs(delta))} frente al corte anterior`;
     return `<section class="card inv-trend" aria-labelledby="inventoryTrendTitle"><div class="inv-actions inv-source-top"><h3 id="inventoryTrendTitle">Evolución de diferencias CT / AD</h3>${signal?`<span class="inv-pill">${signal}</span>`:''}</div>
-      ${missing?`<p>${missing}</p>`:''}
-      ${points.length?`<ol class="inv-trend-list" aria-label="Materiales con diferencia de cantidad por corte">${points.map(p=>`<li><time datetime="${escape(p.date)}">${escape(compactDate(p.date))}</time><div class="inv-trend-bar" aria-hidden="true"><span style="width:${p.differences/top*100}%"></span></div><div class="inv-trend-value"><strong>${number(p.differences)}</strong> de ${number(p.materials)}${p.unitConflicts?` · ${number(p.unitConflicts)} por revisar`:''}</div></li>`).join('')}</ol>`:''}
-      ${points.length<2?`<p class="inv-trend-note">${points.length?'Primer corte comparable disponible.':'Sin cortes comparables guardados.'}</p>`:`<p class="inv-trend-note">Materiales con diferencia de cantidad · Hasta 12 cortes del mismo alcance</p>`}</section>`;
+      ${missing?`<p class="inv-trend-note">${missing}</p>`:''}
+      ${points.length?`<ol class="inv-trend-list inv-trend-expanded" aria-label="Diferencias de inventario por corte">${points.map(p=>`<li><time datetime="${escape(p.date)}">${escape(compactDate(p.date))}</time><div class="inv-trend-main"><div class="inv-trend-value"><strong>${number(p.differences)}</strong> de ${number(p.materials)}${p.unitConflicts?` · ${number(p.unitConflicts)} por revisar`:''}</div><div class="inv-trend-bar" aria-hidden="true"><span style="width:${p.differences/top*100}%"></span></div></div><dl class="inv-trend-metrics"><div><dt>Sin importe</dt><dd>${number(p.unvalued)}</dd></div><div><dt>Valoradas</dt><dd>${number(p.valued)}</dd></div><div><dt>Impacto DOP</dt><dd>${historyMoney(p.grossImpactDop)}</dd></div><div><dt>Equiv. USD</dt><dd>${historyMoney(p.grossImpactUsd)}</dd>${p.usdRate?`<small>Tasa ${number(p.usdRate)}</small>`:''}</div></dl></li>`).join('')}</ol>`:''}
+      ${points.length<2?`<p class="inv-trend-note">${points.length?'Primer corte comparable disponible.':'Sin cortes comparables guardados.'}</p>`:`<p class="inv-trend-note">Barras: diferencias de cantidad · Hasta 12 cortes · — = dato no disponible · Sin importe incluye unidades por revisar.</p>`}
+      <details class="inv-trend-method"><summary>Cómo se calcula el impacto total valorado</summary><p>Por material: diferencia = AD − CT; costo unitario = valor total del stock AD ÷ cantidad AD. Impacto total DOP = suma de |diferencia| × costo unitario, sin compensar faltantes con sobrantes. Solo compara unidades compatibles con costo AD conocido y cantidad AD positiva; sin costo no se inventa un importe (cero explícito sí es válido). El neto conserva el signo de cada diferencia. El equivalente USD divide el impacto DOP por la tasa guardada para ese corte; si no hay tasa, queda —.</p></details></section>`;
+  }
+  async function saveRate(button){
+    if(!can('editar'))throw new Error('Tu perfil no puede guardar tasas.');
+    if(pending||editor||hasDraft()||sync?.getState().dirty||sync?.getState().saving||syncState.conflict)throw new Error('Resuelve los cambios pendientes antes de guardar la tasa.');
+    if(button.dataset.pair!==pairKey())throw new Error('El corte cambió. Revisa la tasa nuevamente.');
+    const point=currentPoint(),rate=displayRate(String(document.getElementById('inventoryUsdRate')?.value||''));
+    if(!point||rate===null)throw new Error('Indica una tasa válida para el corte comparable.');
+    data.settings ||= {};
+    const next=D.valuationPoint(point,rate);
+    data.settings.reconciliationHistory=D.reconciliationHistory(data.settings.reconciliationHistory,next);
+    usdRate='';render();await save();notify('Tasa e impacto del corte registrados.');
   }
   function render(){
     const mount=document.getElementById('inventoryMount');if(!mount)return;
@@ -117,7 +142,7 @@
     const ranks=window.InventoryCountDomain.priorities(result);
     const panel=(title,rows,scenario)=>{
       const maximum=Math.max(0,...rows.map(row=>Math.abs(row.signedImpactDop)));
-      return `<section class="card inv-top-panel inv-top-${scenario}" data-scenario="${scenario}"><div class="card-title">${title}</div><div class="table-wrap"><table class="inv-table"><thead><tr><th>Material / impacto</th><th class="inv-number">AD − CT</th><th class="inv-number">Importe DOP</th><th>Conteo</th></tr></thead><tbody>${rows.map(row=>`<tr><td><strong>${escape(row.code)}</strong><small>${escape(row.description)}</small>${window.InventoryArticleComments?.historicalSummary(data,row.code)||window.InventoryArticleComments?.badge(row.code)||''}<span class="inv-priority-mobile-count">Conteo obligatorio</span><div class="inv-priority-bar" aria-hidden="true"><i style="width:${maximum?Math.max(1,Math.abs(row.signedImpactDop)/maximum*100):0}%"></i></div></td><td class="inv-number inv-top-value">${row.difference>0?'+':''}${number(row.difference)}</td><td class="inv-number inv-top-value">${row.signedImpactDop>0?'+':''}${money(row.signedImpactDop)}</td><td><span class="inv-pill">Obligatorio</span></td></tr>`).join('')||'<tr><td colspan="4">No hay diferencias valoradas de este signo.</td></tr>'}</tbody></table></div></section>`;
+      return `<section class="card inv-top-panel inv-top-${scenario}" data-scenario="${scenario}"><div class="card-title">${title}</div><div class="table-wrap"><table class="inv-table"><thead><tr><th>Material / impacto</th><th class="inv-number">AD − CT</th><th class="inv-number">Importe DOP / USD</th><th>Conteo</th></tr></thead><tbody>${rows.map(row=>`<tr><td><strong>${escape(row.code)}</strong><small>${escape(row.description)}</small>${window.InventoryArticleComments?.historicalSummary(data,row.code)||window.InventoryArticleComments?.badge(row.code)||''}<span class="inv-priority-mobile-count">Conteo obligatorio</span><div class="inv-priority-bar" aria-hidden="true"><i style="width:${maximum?Math.max(1,Math.abs(row.signedImpactDop)/maximum*100):0}%"></i></div></td><td class="inv-number inv-top-value">${row.difference>0?'+':''}${number(row.difference)}<small class="inv-rank-stock"><span>CT ${number(row.ctQty)}</span><span>AD ${number(row.adQty)}</span><span>${escape(row.unit)}</span></small></td><td class="inv-number inv-top-value">${row.signedImpactDop>0?'+':''}${money(row.signedImpactDop)}<small class="inv-rank-usd">USD <span data-inv-usd="${row.signedImpactDop}">${displayUsd(row.signedImpactDop)}</span></small></td><td><span class="inv-pill" title="Conteo obligatorio" aria-label="Conteo obligatorio">Oblig.</span></td></tr>`).join('')||'<tr><td colspan="4">No hay diferencias valoradas de este signo.</td></tr>'}</tbody></table></div></section>`;
     };
     return `<div class="inv-priority-columns">${panel('Top 10 sobrantes · mayor importe positivo',ranks.positive,'surplus')}${panel('Top 20 faltantes · importes más negativos',ranks.negative,'shortage')}</div><div class="inv-notice">${number(ranks.mandatory.length)} materiales para conteo guiado</div>${ranks.unvalued.length?`<section class="card"><div class="card-title">Sobrantes sin valoración AD · ${ranks.unvalued.length} materiales</div><div class="table-wrap"><table class="inv-table"><thead><tr><th>Material</th><th>Cantidad sobrante</th><th>Acción</th></tr></thead><tbody>${ranks.unvalued.slice(0,10).map(row=>`<tr><td><strong>${escape(row.code)}</strong><small>${escape(row.description)}</small>${window.InventoryArticleComments?.historicalSummary(data,row.code)||window.InventoryArticleComments?.badge(row.code)||''}</td><td>${number(row.difference)}</td><td>${can('editar')?`<button class="btn btn-outline btn-sm" data-count="require" data-code="${escape(row.code)}">Añadir al guiado</button>`:'Sin valoración'}</td></tr>`).join('')}</tbody></table></div></section>`:''}`;
   }
@@ -202,9 +227,10 @@
     if(previous?.semanticHash===snapshot.semanticHash){cancelImport();notify('Este reporte ya está cargado. Se reconoció por su contenido; no se sumó de nuevo.');return;}
     window.InventoryTraceDomain?.freezeLegacy(data);
     const oldPoint=currentPoint();
-    data.sources[snapshot.source]=snapshot;
+    data.sources[snapshot.source]=snapshot;usdRate='';
+    if(oldPoint)data.settings.reconciliationHistory=D.reconciliationHistory(data.settings.reconciliationHistory,oldPoint);
     const newPoint=currentPoint();
-    if(oldPoint||newPoint)data.settings.reconciliationHistory=D.reconciliationHistory(D.reconciliationHistory(data.settings.reconciliationHistory,oldPoint),newPoint);
+    if(newPoint)data.settings.reconciliationHistory=D.reconciliationHistory(data.settings.reconciliationHistory,newPoint);
     if(snapshot.source==='ad')window.InventoryTraceDomain?.checks(data,{user:user?.email||''});
     data.settings.importLog=[{source:snapshot.source,fileName:snapshot.fileName,asOf:snapshot.asOf,semanticHash:snapshot.semanticHash,at:snapshot.importedAt,by:snapshot.importedBy,materials:snapshot.materials.length},...(data.settings.importLog||[])].slice(0,30);
     pending=null;document.getElementById('inventoryImportDialog')?.remove();filters.page=0;render();
@@ -262,6 +288,9 @@
     XLSX.utils.book_append_sheet(book,sheet,'Conciliacion');
     const sources=[['Fuente','Archivo','Fecha corte','Filas','Materiales','Cantidad','Valor total DOP','Huella de contenido','Tipos incluidos','Filas excluidas'],...['ct','ad'].map(key=>{const source=data.sources[key];return [key.toUpperCase(),source.fileName,source.asOf,source.acceptedRowCount,source.materials.length,source.totals.quantity,source.totals.totalValueDop,source.semanticHash,(source.stockTypes||[]).join(', '),source.filteredRows||0];}),[],['Método','Costo ponderado = valor total AD consolidado / cantidad AD consolidada. Impacto absoluto = abs(AD - CT) × costo ponderado.'],['Sin valoración','Una celda vacía de costo/impacto indica que no se puede valorar con AD; no representa costo cero.'],['Alcance','Mercancía de AD depositada en CT.'],['Fechas',result.issues.join(' ')||'Fechas de corte iguales.']];
     XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(sources),'Fuentes y metodo');
+    const history=historyPoints(result).points;
+    if(history.length)XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['Corte','Materiales','Diferencias de cantidad','Unidades por revisar','Sin importe (incl. unidades por revisar)','Valoradas','Impacto absoluto DOP','Tasa DOP/USD','Impacto equivalente USD','Impacto neto DOP','Impacto neto USD'],...history.map(p=>[p.date,p.materials,p.differences,p.unitConflicts,p.unvalued??null,p.valued??null,p.grossImpactDop??null,p.usdRate??null,p.grossImpactUsd??null,p.netImpactDop??null,p.netImpactUsd??null])]),'Evolucion');
+
     const filteredCodes=new Set(rows.map(row=>row[0]));
     const exceptions=(data.sources.ad.valuationExceptions||[]).filter(row=>filteredCodes.has(row.code));
     if(exceptions.length)XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['Fila AD','Material','Motivo','Tratamiento'],...exceptions.map(row=>[row.row,row.code,row.message,'Sin valoración; cantidad conservada'])]),'Excepciones valor AD');
@@ -288,7 +317,7 @@
   document.addEventListener('input',event=>{if(event.target.id==='inventorySearch'){filters.search=event.target.value;if(!filters.search.trim())filters.searchStatus='all';const status=document.getElementById('inventoryStatus');if(status)status.value=activeStatus();filters.page=0;renderTable();}if(event.target.closest('#inventoryCaseDialog')){event.target.removeAttribute('aria-invalid');sync?.markDirty();}});
   document.addEventListener('click',event=>{
     const button=event.target.closest('[data-inv]');if(!button||button.disabled)return;
-    const actions={preview:previewImport,confirm:confirmImport,'cancel-import':cancelImport,'case':()=>openCase(button.dataset.code),'save-case':saveCase,'close-case':()=>{editor=null;document.getElementById('inventoryCaseDialog')?.remove();sync?.markDirty();sync?.refresh().catch(()=>{});},export:exportExcel,backup:downloadBackup,prev:()=>{filters.page--;renderTable();},next:()=>{filters.page++;renderTable();},reload:async()=>{if(syncState.conflict&&!confirm('¿Cargar la versión compartida? Puedes descargar tu copia antes de continuar.'))return;pending=null;editor=null;document.getElementById('inventoryImportDialog')?.remove();document.getElementById('inventoryCaseDialog')?.remove();if(sync?.getState().revision===null)await start();else if(syncState.conflict){await sync.discardAndReload();window.InventoryCounts?.discardDraft();window.InventoryCounts?.mount();}else if(sync?.getState().dirty)await save();else await sync?.refresh();notify('Versión compartida del inventario actualizada.');}};
+    const actions={'save-rate':()=>saveRate(button),preview:previewImport,confirm:confirmImport,'cancel-import':cancelImport,'case':()=>openCase(button.dataset.code),'save-case':saveCase,'close-case':()=>{editor=null;document.getElementById('inventoryCaseDialog')?.remove();sync?.markDirty();sync?.refresh().catch(()=>{});},export:exportExcel,backup:downloadBackup,prev:()=>{filters.page--;renderTable();},next:()=>{filters.page++;renderTable();},reload:async()=>{if(syncState.conflict&&!confirm('¿Cargar la versión compartida? Puedes descargar tu copia antes de continuar.'))return;pending=null;editor=null;document.getElementById('inventoryImportDialog')?.remove();document.getElementById('inventoryCaseDialog')?.remove();if(sync?.getState().revision===null)await start();else if(syncState.conflict){await sync.discardAndReload();window.InventoryCounts?.discardDraft();window.InventoryCounts?.mount();}else if(sync?.getState().dirty)await save();else await sync?.refresh();notify('Versión compartida del inventario actualizada.');}};
     try{Promise.resolve(actions[button.dataset.inv]?.()).catch(error=>notify(error.message));}catch(error){notify(error.message);}
   });
   window.addEventListener('beforeunload',event=>{if(hasDraft()||sync?.getState().dirty){event.preventDefault();event.returnValue='';}});
@@ -304,7 +333,7 @@
     const invalid = usdRate.trim() !== '' && displayRate(usdRate) === null;
     event.target.setAttribute('aria-invalid', String(invalid));
     const hint = document.getElementById('inventoryUsdHint');
-    if (hint) hint.textContent = invalid ? 'Escribe una tasa mayor que cero.' : 'El equivalente en USD es solo de consulta.';
+    if (hint) hint.textContent = invalid ? 'Escribe una tasa mayor que cero.' : 'USD de consulta; guarda la tasa para conservar el equivalente histórico.';
     document.querySelectorAll('#inventoryMount [data-inv-usd]').forEach(node => { node.textContent = displayUsd(node.dataset.invUsd); });
   });
   async function refreshComments(){
