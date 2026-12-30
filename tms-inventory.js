@@ -12,8 +12,9 @@
     const rate = Number(input.trim().replace(',', '.'));
     return Number.isFinite(rate) && rate > 0 ? rate : null;
   };
+  const getUsdRate = () => usdRate.trim() ? displayRate(usdRate) : (savedPoint()?.usdRate ?? D.defaultUsdRate(data.settings));
   const displayUsd = value => {
-    const rate = usdRate.trim() ? displayRate(usdRate) : (savedPoint()?.usdRate ?? D.defaultUsdRate(data.settings));
+    const rate = getUsdRate();
     return value !== null && value !== '' && Number.isFinite(Number(value)) && rate ? equivalentFormat.format(Number(value) / rate) : '—';
   };
   function currencyValue(value) {
@@ -343,5 +344,5 @@
     await sync.refresh({force:true});
     return sync.getState();
   }
-  window.TMSInventory={refreshComments,pendingTraceIds,edit:editInventory,currentUser:()=>user,can,markDraft:()=>sync?.markDirty(),pairKey,open,start,render,prepareImport,confirmImport,save,getReport:report,getState:()=>copy(data),getSyncState:()=>sync?.getState()||syncState};
+  window.TMSInventory={getUsdRate,refreshComments,pendingTraceIds,edit:editInventory,currentUser:()=>user,can,markDraft:()=>sync?.markDirty(),pairKey,open,start,render,prepareImport,confirmImport,save,getReport:report,getState:()=>copy(data),getSyncState:()=>sync?.getState()||syncState};
 })();
