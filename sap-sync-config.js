@@ -1,0 +1,2 @@
+const SUPA_URL = 'https://vbyrlgaygjqnzjwjaczh.supabase.co';
+const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZieXJsZ2F5Z2pxbnpqd2phY3poIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3MzIzMTMsImV4cCI6MjA5MjMwODMxM30.I33Y9Ffri_98ofywusSJyo8pxYU85LULaq3HRfm0GJA';

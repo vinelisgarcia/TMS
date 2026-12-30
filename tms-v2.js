@@ -11,7 +11,6 @@
   const unsubmittedDrafts = new Set();
   const localSnapshotKey = () => cloudUser ? LOCAL_KEY + ':' + cloudUser.id : null;
   const THEME_KEY = 'tms_alvarez_visual_theme';
-  const DEFAULT_ADMIN_EMAIL = 'vinelis.garcia@hbyalvarez.com';
   const CURRENT_YEAR = new Date().getFullYear();
   const RD_HOLIDAYS = {
     2026: [
@@ -623,32 +622,13 @@
   function ensureAdminProfile() {
     const pendingProfile = APP.currentUserProfile?.rol === 'Sin perfil' && (!cloudSync || cloudSync.getState().revision === null) ? APP.currentUserProfile : null;
     const { userEmail } = getSessionInfo();
-    const fallbackEmail = DEFAULT_ADMIN_EMAIL;
-    let adminProfile = APP.userProfiles.find(profile => profile.rol === 'Admin');
-    if (!adminProfile) {
-      adminProfile = {
-        userId: 'admin-seed',
-        nombre: 'Vinelis Garcia',
-        email: fallbackEmail,
-        rol: 'Admin',
-        permisosPorModulo: getPermissionsForRole('Admin')
-      };
-      APP.userProfiles.unshift(adminProfile);
-    } else {
-      if (!text(adminProfile.nombre) || adminProfile.nombre === 'Manuel Oñate') {
-        adminProfile.nombre = 'Vinelis Garcia';
-      }
-      if (!text(adminProfile.email) || adminProfile.email === 'manuel.onate@tms-alvarez.local') {
-        adminProfile.email = fallbackEmail;
-      }
-      adminProfile.permisosPorModulo = getPermissionsForRole('Admin');
-    }
     ensureRolePermissions();
-    APP.currentUserProfile =
-      APP.userProfiles.find(profile => text(profile.email).toLowerCase() === text(userEmail).toLowerCase()) ||
-      (!userEmail ? adminProfile : null) ||
-      null;
-    if (pendingProfile) APP.currentUserProfile = pendingProfile;
+    const profile = cloudUser ? getProfileForAuthUser(cloudUser) :
+      (userEmail ? APP.userProfiles.find(row => row.activo !== false && text(row.email).toLowerCase() === text(userEmail).toLowerCase()) : null);
+    // Only the signed-out, hidden startup shell needs a neutral placeholder.
+    // Authenticated profiles always come from the shared profile list.
+    const startup = !cloudUser && !userEmail ? { userId:'',email:'',nombre:'Administrador',rol:'Admin',activo:true } : null;
+    APP.currentUserProfile = pendingProfile || profile || startup || {userId:'',email:'',nombre:'Usuario',rol:'Sin perfil',activo:true};
   }
 
   function getSessionInfo() {
@@ -852,6 +832,17 @@
       clienteId: row.cliente_id,
       clienteNombre: row.cliente_nombre || '',
       clienteRazonSocial: metadata.clienteRazonSocial || '',
+      fechaPedidoSAP: metadata.fechaPedidoSAP || '',
+      referenciaExterna: metadata.referenciaExterna || '',
+      estadoCabecera: metadata.estadoCabecera || '',
+      estadoArticulo: metadata.estadoArticulo || '',
+      valorNeto: num(metadata.valorNeto),
+      importeFacturado: num(metadata.importeFacturado),
+      montoPendienteSinStock: num(metadata.montoPendienteSinStock),
+      sapPendingClosed: !!metadata.sapPendingClosed,
+      sapPendingClosureGeneration: metadata.sapPendingClosureGeneration || '',
+      sapPendingGeneration: metadata.sapPendingGeneration || '',
+
       rutaId: row.ruta_id || '',
       rutaNombre: row.ruta_nombre || '',
       fechaPlanificada: isoToFechaStr(row.fecha_planificada),
@@ -929,6 +920,13 @@
         metadata: safeClone({
           dataset,
           ...(item.clienteRazonSocial ? { clienteRazonSocial: text(item.clienteRazonSocial) } : {}),
+          ...(item.fechaPedidoSAP ? { fechaPedidoSAP: text(item.fechaPedidoSAP) } : {}),
+          ...(item.referenciaExterna ? { referenciaExterna: text(item.referenciaExterna) } : {}),
+          ...(item.estadoCabecera ? { estadoCabecera: text(item.estadoCabecera) } : {}),
+          ...(item.estadoArticulo ? { estadoArticulo: text(item.estadoArticulo) } : {}),
+          ...(item.sapPendingGeneration ? { sapPendingGeneration: item.sapPendingGeneration, valorNeto: num(item.valorNeto), importeFacturado: num(item.importeFacturado), montoPendienteSinStock: num(item.montoPendienteSinStock) } : {}),
+          ...(item.sapPendingClosed ? { sapPendingClosed: true, sapPendingClosureGeneration: item.sapPendingClosureGeneration || '' } : {}),
+
           montoPlanificado: num(item.montoPlanificado),
           montoEntregadoNoFacturado: num(item.montoEntregadoNoFacturado),
           ...(item.entregaSap ? { entregaSap: item.entregaSap } : {}),
@@ -1152,6 +1150,12 @@
     if (typeof window.cambiarVista === 'function') window.cambiarVista(nextView, nextBtn);
   }
 
+  function updateSapProtectedControlLink() {
+    const link=document.getElementById('sapProtectedControlLink');
+    if(link) link.hidden=!cloudUser||!isAdminUser()||['JM','MX'].includes(window.TMSCountryContext?.get());
+  }
+  window.addEventListener('tms-country-context-changed',updateSapProtectedControlLink);
+
   function applyPermissionUi() {
     const navMap = {
       importar: 'importar',
@@ -1200,6 +1204,7 @@
     }
     enforceCurrentViewPermission();
     if (window.TMSPacking) window.TMSPacking.refreshPermissions();
+    updateSapProtectedControlLink();
     window.dispatchEvent(new Event('tms-permissions-changed'));
   }
 
@@ -1333,6 +1338,7 @@
   }
 
   function deriveItemStatus(item) {
+    if (item.sapPendingClosed) return 'entregado';
     if ((item.cantidadPendiente || 0) <= 0 && (item.cantidadFacturada || 0) > 0) return 'entregado';
     if ((item.cantidadFacturada || 0) > 0 && (item.cantidadPendiente || 0) > 0) return 'parcial';
     if ((item.cantidadPendiente || 0) > 0) return 'pendiente';
@@ -1681,6 +1687,7 @@
         planFecha: APP.planFecha,
         controlLoaded: APP.controlLoaded,
         controlFecha: APP.controlFecha,
+        sapPendingSync: APP.sapPendingSync || null,
         solicitudesLoaded: APP.solicitudesLoaded,
         solicitudesFileName: APP.solicitudesFileName,
         camionExtraEnabled: APP.camionExtraEnabled,
@@ -5835,6 +5842,37 @@
     };
   }
 
+  let businessConfigRequest = 0;
+  async function refreshBusinessDefaults(user) {
+    const request = ++businessConfigRequest;
+    if (!user || !window.TMSDomain?.setBusinessDefaults) return;
+    const allowed = isAdminUser() || hasPermission('dashboard','ver') || hasPermission('reportes','ver');
+    if (!allowed) { TMSDomain.setBusinessDefaults(null); return; }
+    try {
+      const {data,error} = await getSupabaseClient().rpc('tms_business_defaults_read');
+      if (request !== businessConfigRequest || cloudUser?.id !== user.id) return;
+      if (error) throw error;
+      TMSDomain.setBusinessDefaults(data);
+    } catch (error) {
+      if (request !== businessConfigRequest || cloudUser?.id !== user.id) return;
+      TMSDomain.setBusinessDefaults(null);
+      console.warn('Tarifas privadas no disponibles; no se imputarán importes sin confirmar.');
+    }
+  }
+  function clearBusinessDefaults() {
+    businessConfigRequest++;
+    window.TMSDomain?.setBusinessDefaults?.(null);
+  }
+
+  // Do not overwrite existing route/vehicle mappings when the private rate
+  // catalogue is unavailable. A failed read must not become an empty save.
+  document.addEventListener('click',event=>{
+    if(event.target.closest?.('[data-audit="save-tariffs"]') && !window.TMSDomain?.hasBusinessDefaults?.()){
+      event.preventDefault();event.stopImmediatePropagation();
+      alert('No se pudieron cargar las tarifas. Actualiza la sesión antes de guardar.');
+    }
+  },true);
+
   async function applyCloudSnapshot(snapshot) {
     const user = cloudUser;
     const tables = snapshot.tables;
@@ -5898,6 +5936,7 @@
     APP.prioritySpainTopics = []; APP.calendarNotes = []; APP.dispatchIncidents = [];
     APP.controlHistory = []; APP.costSettings = {};
     const settingsMap = Object.fromEntries(settingsRows.map(row => [row.clave, row.valor || {}]));
+    APP.sapPendingSync = settingsMap.sap_pending_sync || null;
     APP.warehouseSettings = settingsMap.warehouse || { costoSolicitud: 0 };
     APP.rolePermissions = settingsMap.role_permissions || APP.rolePermissions || buildDefaultRolePermissions();
     ensureRolePermissions();
@@ -5936,6 +5975,8 @@
 
     APP.planLineItems = planItems;
     APP.controlLineItems = controlItems;
+    const sapClosed = new Set((APP.sapPendingSync?.closedKeys || []).map(parts=>JSON.stringify(parts)));
+    currentItems.forEach(item=>{if(item.archivedAt&&sapClosed.has(JSON.stringify([String(item.pedidoCliente),String(item.lineaPedidoCliente)])))item.sapPendingClosed=true;});
     APP.lineItems = currentItems.length ? currentItems : (planItems.length ? planItems.map(item => ({ ...item })) : []);
     APP.planLoaded = APP.planLoaded || APP.planLineItems.length > 0;
     APP.controlLoaded = APP.controlLoaded || APP.controlLineItems.length > 0;
@@ -5980,6 +6021,8 @@
 
     ensureAdminProfile();
     setCurrentUserProfileFromAuth(user, 'Sin perfil');
+    await refreshBusinessDefaults(user);
+    if (cloudUser?.id !== user?.id) return;
 
     rebuildDerivedState();
     updateSolicitudesImportStatus();
@@ -6132,6 +6175,7 @@
       APP.currentUserProfile = {userId:'',email:'',nombre:'Usuario',rol:'Sin perfil',activo:true};
       const user = authenticatedUser || await getAuthenticatedUser();
       if (!user) throw new Error('Inicia sesión para cargar los datos compartidos.');
+      if (cloudUser?.id !== user.id) clearBusinessDefaults();
       cloudUser = user;
       APP.currentUserProfile = {userId:user.id,authUserId:user.id,email:user.email||'',nombre:user.email||'Usuario',rol:'Sin perfil',activo:true};
       await getCloudSync().start(user);
@@ -6158,6 +6202,7 @@
     if (window._autoSaveTimer) clearTimeout(window._autoSaveTimer);
     if (cloudUser?.id) ['tms','tms_inventory','tms_showroom'].forEach(namespace=>window.TMSSnapshotCache?.remove(namespace+':'+cloudUser.id));
     if (cloudSync) cloudSync.stop();
+    clearBusinessDefaults();
     cloudUser = null;
     return originalCerrarSesion();
   };
@@ -6169,6 +6214,7 @@
     authClient.auth.onAuthStateChange(function (event,session) {
       if (!cloudSync || !cloudUser) return;
       if (event === 'SIGNED_OUT' || (session && session.user && session.user.id !== cloudUser.id)) {
+        clearBusinessDefaults();
         cloudSync.stop(); cloudUser = null;
         if (window._autoSaveTimer) clearTimeout(window._autoSaveTimer);
         location.reload();

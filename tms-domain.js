@@ -1,4 +1,4 @@
-/* Shared, side-effect-free business rules. Prices: CT, Agosto 2026, USD. */
+/* Shared business rules. Rates are loaded from the private authenticated configuration. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -6,16 +6,31 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const key = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const rates = {
-    puj: { label: 'Punta Cana / Bávaro', large: 240, small: 195, container: 1250 },
-    uvero: { label: 'Uvero Alto', large: 320, small: 225, container: 1325 },
-    romana: { label: 'Bayahíbe / La Romana / Casa de Campo', large: 450, small: 295, container: 1860 },
-    puertoPlata: { label: 'Puerto Plata', large: 955, small: 780, container: 2560 },
-    santoDomingo: { label: 'Santo Domingo', large: 650, small: 520, container: 2500 },
-    santiago: { label: 'Santiago', large: 850, small: 715, container: 1740 },
-    samana: { label: 'Samaná', large: 1150, small: 995, container: 2250 }
-  };
-  const extras = { standard: { large: 125, small: 75 }, bahia: { large: 150, small: 175 } };
+  // Runtime-only business configuration, provided by the authenticated server.
+  const rates = Object.create(null);
+  const extras = Object.create(null);
+  let helperRate = null;
+  let reminders = [];
+  let businessDefaultsReady = false;
+  function setBusinessDefaults(config) {
+    for (const key of Object.keys(rates)) delete rates[key];
+    for (const key of Object.keys(extras)) delete extras[key];
+    helperRate = null; reminders = []; businessDefaultsReady = false;
+    if (!config) return false;
+    const rateRows = config.rates;
+    const extraRows = config.extras;
+    if (!rateRows || !extraRows || !Number.isFinite(config.helper) || config.helper < 0) return false;
+    const valid = (row, fields) => row && fields.every(field => Number.isFinite(row[field]) && row[field] >= 0);
+    if (!Object.keys(rateRows).length || !Object.values(rateRows).every(row=>typeof row.label==='string' && valid(row,['large','small','container']))) return false;
+    if (!Object.keys(extraRows).length || !Object.values(extraRows).every(row=>valid(row,['large','small']))) return false;
+    for (const [key,value] of Object.entries(rateRows)) rates[key] = Object.freeze({...value});
+    for (const [key,value] of Object.entries(extraRows)) extras[key] = Object.freeze({...value});
+    helperRate = config.helper;
+    reminders = Array.isArray(config.reminders) ? config.reminders.map(row=>({...row})) : [];
+    businessDefaultsReady = true;
+    return true;
+  }
+  function hasBusinessDefaults() { return businessDefaultsReady; }
   const isoDate = value => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return value;
     const m = String(value || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
@@ -317,11 +332,18 @@
       // Split deliveries must not replace the complete source order.
       if (!map.has(id) || !line.manualProgramado) map.set(id, line);
     }
-    return [...map.values()];
+    const closed=new Set(state.sapPendingSync?.scope==='RD200'?(state.sapPendingSync.closedKeys||[]).map(parts=>JSON.stringify(parts)):[]);
+    return [...map.values()].filter(row=>!closed.has(JSON.stringify([String(row.pedidoCliente||''),String(row.lineaPedidoCliente||'')])));
   }
   function buildQueue(state) {
-    const planned = new Set((state.lineItems || []).filter(row => row.fechaPlanificada && !row.archivedAt).map(orderKey));
-    return latestOrders(state).filter(row => !planned.has(orderKey(row)) && Number(row.cantidadPendiente) > 0);
+    const sapKey=row=>JSON.stringify([String(row.pedidoCliente||''),String(row.lineaPedidoCliente||'')]);
+    const sync=state.sapPendingSync?.scope==='RD200'?state.sapPendingSync:null;
+    const closed=new Set((sync?.closedKeys||[]).map(parts=>JSON.stringify(parts)));
+    const pending=new Set(sync?(state.controlLineItems||[]).filter(row=>Number(row.cantidadPendiente)>0).map(sapKey):[]);
+    // A completed historical route isn't an assignment of a reopened SAP balance.
+    // Keep historical row untouched; let its remaining order return to Por programar.
+    const planned = new Set((state.lineItems || []).filter(row => row.fechaPlanificada && !row.archivedAt && !(sync&&row.estadoEntrega==='entregado'&&pending.has(sapKey(row)))).map(orderKey));
+    return latestOrders(state).filter(row => !closed.has(sapKey(row)) && !planned.has(orderKey(row)) && Number(row.cantidadPendiente) > 0);
   }
   function calculateTrips(state) {
     const settings = state.costSettings || {};
@@ -357,8 +379,9 @@
         if (client.charge === undefined) issues.push('Adicional no aplicable: revisar tarifa CT');
         else usd += client.charge;
       });
-      const helper = override.helper ? 80 : 0;
-      if (usd !== undefined) usd += helper;
+      const helper = override.helper ? helperRate : 0;
+      if(override.helper && helperRate===null)issues.push('Tarifa de ayudante pendiente');
+      if (usd !== undefined && helper!==null) usd += helper;
       if (issues.length) usd = null;
       const fx = Number((settings.fxByDate || {})[group.date]) || null;
       const dop = usd !== null && fx ? usd * fx : null;
@@ -399,11 +422,6 @@
       return { id, date: dates.at(-1) || '', prepared, partial, lines: lines.length, usd: prepared && rate !== null ? rate : null };
     });
   }
-  function reminderSeeds() {
-    return [
-      { id: 'audit-20261023-pod', titulo: 'Validar tarifa de preparación con CT', notas: 'Confirmar si USD 15 por POD emitido equivale al cargo por cada solicitud de almacén.' },
-      { id: 'audit-20261023-facturado', titulo: 'Adjuntar reporte SAP de lo realmente facturado', notas: 'Cargar importes efectivos por cliente, pedido, referencia y fecha para comparar facturación con costo de transporte.' }
-    ].map(row => ({ ...row, fecha: '2026-10-23', estado: 'pendiente', createdAt: '2026-10-22T12:00:00Z', updatedAt: '2026-10-22T12:00:00Z' }));
-  }
-  return { key, rates, extras, isoDate, invoiceKey, updateInvoiceEta, transitState, activeTransit, transitNeed, transitForLine, indexTransit, calendarDispatchSummary, deliveryScope, deliveryKey, compareDailyDeliveries, deliveryProgress, deliverySummary, indexCalendarControls, calendarClientControl, calendarControlLine, controlOpenBalance, receiveInvoice, accountInvoice, orderKey, archiveSplitResidues, latestOrders, buildQueue, calculateTrips, warehouseCosts, reminderSeeds };
+  function reminderSeeds() { return reminders.map(row=>({...row})); }
+  return { key, rates, extras, setBusinessDefaults, hasBusinessDefaults, isoDate, invoiceKey, updateInvoiceEta, transitState, activeTransit, transitNeed, transitForLine, indexTransit, calendarDispatchSummary, deliveryScope, deliveryKey, compareDailyDeliveries, deliveryProgress, deliverySummary, indexCalendarControls, calendarClientControl, calendarControlLine, controlOpenBalance, receiveInvoice, accountInvoice, orderKey, archiveSplitResidues, latestOrders, buildQueue, calculateTrips, warehouseCosts, reminderSeeds };
 });

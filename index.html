@@ -1501,6 +1501,7 @@ body.theme-dark #loginScreen .login-brand svg { color: #79cdb0; }
             <summary class="btn btn-outline btn-sm">Importar</summary>
             <div>
               <button id="calendarSapUpdate" type="button" class="btn btn-outline btn-sm" aria-haspopup="dialog" aria-controls="sapModuleDialog" hidden>Actualizar datos SAP</button>
+              <a id="sapProtectedControlLink" class="btn btn-outline btn-sm" href="./sap-sync.html" hidden>Control SAP RD</a>
               <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('calendarJsonImport').click()">Importar JSON</button>
             </div>
           </details>
@@ -4719,13 +4720,13 @@ window.addEventListener('DOMContentLoaded', async () => {
   } finally { finishSessionBootstrap(initialSessionBootstrap); }
 });
 </script>
-<script defer src="./tms-domain.js?v=20261224-programacion-control"></script>
+<script defer src="./tms-domain.js?v=20261230-sap-protected-data"></script>
 <script defer src="./tms-snapshot-cache.js?v=20261124-module-fast"></script>
 <script defer src="./vendor/fflate-0.8.2.min.js"></script>
 <script defer src="./tms-sync.js?v=20261228-comment-fast" data-tms-startup-grace="true"></script>
 <script defer src="./warehouse-report-domain.js?v=20261103-executive"></script>
 <script defer src="./calendar-week-image.js?v=20261219-calendar-toolbar"></script>
-<script defer src="./tms-v2.js?v=20261224-programacion-control"></script>
+<script defer src="./tms-v2.js?v=20261230-sap-protected-data"></script>
 <script defer src="./tms-import-documents.js?v=20261223-numeric"></script>
 <script defer src="./mx-sap.js?v=20261219-mx300-1"></script>
 <script defer src="./mx300-data.js?v=20261219-mx300-1"></script>

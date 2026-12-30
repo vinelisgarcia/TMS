@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Control SAP · Logística Álvarez</title>
+<style>
+:root{font-family:Inter,system-ui,sans-serif;color:#182637;background:#f4f7fa;--ink:#263c58;--border:#dce3e9}body{margin:0;padding:24px}main{max-width:760px;margin:auto;background:white;border:1px solid var(--border);border-radius:14px;padding:20px}h1{font-size:1.35rem;margin:5px 0}small,p{color:#5d6b79}label{font-size:.88rem;display:block;margin:8px 0}textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:96px;font:inherit;font-size:.8rem;border:1px solid var(--border);border-radius:8px;padding:9px}button,a.btn{font:inherit;font-size:.85rem;border:1px solid var(--border);background:white;border-radius:8px;padding:8px 12px;color:var(--ink);cursor:pointer;text-decoration:none}button.primary{background:var(--ink);color:white;border-color:var(--ink)}button:disabled{opacity:.5;cursor:default}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row input{margin-right:5px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.metric{border:1px solid var(--border);border-radius:8px;padding:10px;font-size:.78rem;color:#51606b}.metric strong{display:block;font-size:1.15rem;color:#152d48}[role=status]{font-size:.85rem}#warning{color:#97552a}[hidden]{display:none!important}@media(max-width:500px){body{padding:8px}main{padding:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+<script defer src="./sap-sync-config.js"></script><script defer src="./sap-sync-ui.js"></script></head>
+<body><main><small>LOGÍSTICA ÁLVAREZ · RD200</small><h1>Control SAP automático</h1>
+<p id="accessStatus" role="status">Verificando sesión…</p>
+<div id="login" hidden><a class="btn" href="/?modulo=rutas">Iniciar sesión en el TMS</a><p>Abre esta página de nuevo cuando hayas iniciado sesión.</p></div>
+<section id="syncPanel" hidden>
+<label for="xml">Control de pedidos clientes · XML de SAP (solo lectura)</label>
+<textarea id="xml" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Pegar el XML original para validarlo en memoria"></textarea>
+<label class="row" for="closeLegacy"><input id="closeLegacy" type="checkbox"> Primer control: cerrar también las líneas antiguas que no figuren en SAP</label>
+<div class="row"><button id="preview" class="primary">Validar y comparar</button><button id="apply" disabled>Aplicar control validado</button><button id="clear">Limpiar</button></div>
+<p id="status" role="status">Sin actualización aplicada.</p><p id="warning" role="alert"></p>
+<div id="result" hidden><small id="source"></small><div class="grid" id="metrics"></div><small id="details"></small></div>
+<details><summary>Historial de controles SAP</summary><div class="row"><label for="historyOrder">Pedido (opcional)</label><input id="historyOrder" type="text" autocomplete="off"><button id="history">Consultar</button></div><div id="historyResult" role="status"></div></details>
+</section>
+<p><a href="/?modulo=rutas">Volver a rutas y calendario</a></p>
+</main></body></html>
