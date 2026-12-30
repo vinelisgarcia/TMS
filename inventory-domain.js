@@ -259,6 +259,23 @@
     const usd=value=>Number.isFinite(value)?Math.round((value/rate+Number.EPSILON)*100)/100:null;
     return {...point,usdRate:rate,grossImpactUsd:usd(point.grossImpactDop),netImpactUsd:usd(point.netImpactDop)};
   }
+  // The default is shared in the inventory payload, never inferred from a
+  // different currency, and never retroactively applied to an older cut.
+  function defaultUsdRate(settings){
+    const valid=value=>Number.isFinite(value)&&value>0&&value<=999999.999999;
+    if(valid(settings?.defaultUsdRate))return settings.defaultUsdRate;
+    const rated=reconciliationHistory(settings?.reconciliationHistory,null).filter(p=>valid(p.usdRate));
+    return rated.at(-1)?.usdRate??null;
+  }
+  function valueNewPoint(settings,point){
+    if(!point)return null;
+    const history=reconciliationHistory(settings?.reconciliationHistory,null);
+    const exact=history.find(p=>p.scope===point.scope&&p.date===point.date&&p.ct===point.ct&&p.ad===point.ad);
+    if(exact)return Number.isFinite(exact.usdRate)&&exact.usdRate>0?valuationPoint(point,exact.usdRate):point;
+    const latest=history.at(-1);
+    const rate=defaultUsdRate(settings);
+    return rate!==null&&(!latest||point.date>=latest.date)?valuationPoint(point,rate):point;
+  }
   function comparablePoint(history,point){
     if(!point)return null;
     const prev=reconciliationHistory(history,null).find(p=>p.scope===point.scope&&p.date===point.date);
@@ -267,5 +284,5 @@
     if(prev&&((prev.ct===point.ct)!==(prev.ad===point.ad)))return null;
     return point;
   }
-  return {parseCsv,parseNumber,normalizeCode,normalizeUnit,detectLayout,consolidate,compare,reconciliationPoint,reconciliationHistory,valuationPoint,comparablePoint};
+  return {parseCsv,parseNumber,normalizeCode,normalizeUnit,detectLayout,consolidate,compare,reconciliationPoint,reconciliationHistory,valuationPoint,defaultUsdRate,valueNewPoint,comparablePoint};
 });

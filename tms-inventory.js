@@ -13,7 +13,7 @@
     return Number.isFinite(rate) && rate > 0 ? rate : null;
   };
   const displayUsd = value => {
-    const rate = usdRate.trim() ? displayRate(usdRate) : (savedPoint()?.usdRate ?? null);
+    const rate = usdRate.trim() ? displayRate(usdRate) : (savedPoint()?.usdRate ?? D.defaultUsdRate(data.settings));
     return value !== null && value !== '' && Number.isFinite(Number(value)) && rate ? equivalentFormat.format(Number(value) / rate) : '—';
   };
   function currencyValue(value) {
@@ -28,8 +28,8 @@
     return currencyValue(amount) + partial;
   }
   function rateControl() {
-    const point=currentPoint(),saved=point&&savedPoint(point);
-    return `<div class="inv-rate-display"><label for="inventoryUsdRate">Tasa DOP por 1 USD</label><input id="inventoryUsdRate" type="text" inputmode="decimal" autocomplete="off" maxlength="13" placeholder="Ingresar tasa" value="${escape(usdRate||saved?.usdRate||'')}" aria-describedby="inventoryUsdHint">${can('editar')&&point?`<button class="btn btn-outline btn-sm" data-inv="save-rate" data-pair="${escape(pairKey())}">Guardar tasa del corte</button>`:''}<small id="inventoryUsdHint">${saved?.usdRate?'Tasa registrada para este corte.':'USD de consulta; guarda la tasa para conservar el equivalente histórico.'}</small></div>`;
+    const point=currentPoint(),saved=point&&savedPoint(point),fallback=D.defaultUsdRate(data.settings);
+    return `<div class="inv-rate-display"><label for="inventoryUsdRate">Tasa DOP por 1 USD</label><input id="inventoryUsdRate" type="text" inputmode="decimal" autocomplete="off" maxlength="13" placeholder="Ingresar tasa" value="${escape(usdRate||saved?.usdRate||fallback||'')}" aria-describedby="inventoryUsdHint">${can('editar')&&point?`<button class="btn btn-outline btn-sm" data-inv="save-rate" data-pair="${escape(pairKey())}">Guardar tasa</button>`:''}<small id="inventoryUsdHint">${saved?.usdRate?'Tasa registrada para este corte.':fallback?'Última tasa guardada · se conserva para los próximos cortes.':'Sin tasa guardada. Regístrala una vez para futuros cortes.'}</small></div>`;
   }
   const unitMoney=value=>value===null||value===undefined?'Sin valoración':new Intl.NumberFormat('es-DO',{style:'currency',currency:'DOP',minimumFractionDigits:2,maximumFractionDigits:6}).format(value);
   const can=action=>!!(window.TMSAuditCore&&window.TMSAuditCore.hasPermission('inventario',action));
@@ -116,7 +116,7 @@
       ${missing?`<p class="inv-trend-note">${missing}</p>`:''}
       ${points.length?`<ol class="inv-trend-list inv-trend-expanded" aria-label="Diferencias de inventario por corte">${points.map(p=>`<li><time datetime="${escape(p.date)}">${escape(compactDate(p.date))}</time><div class="inv-trend-main"><div class="inv-trend-value"><strong>${number(p.differences)}</strong> de ${number(p.materials)}${p.unitConflicts?` · ${number(p.unitConflicts)} por revisar`:''}</div><div class="inv-trend-bar" aria-hidden="true"><span style="width:${p.differences/top*100}%"></span></div></div><dl class="inv-trend-metrics"><div><dt>Sin importe</dt><dd>${number(p.unvalued)}</dd></div><div><dt>Valoradas</dt><dd>${number(p.valued)}</dd></div><div><dt>Impacto DOP</dt><dd>${historyMoney(p.grossImpactDop)}</dd></div><div><dt>Equiv. USD</dt><dd>${historyMoney(p.grossImpactUsd)}</dd>${p.usdRate?`<small>Tasa ${number(p.usdRate)}</small>`:''}</div></dl></li>`).join('')}</ol>`:''}
       ${points.length<2?`<p class="inv-trend-note">${points.length?'Primer corte comparable disponible.':'Sin cortes comparables guardados.'}</p>`:`<p class="inv-trend-note">Barras: diferencias de cantidad · Hasta 12 cortes · — = dato no disponible · Sin importe incluye unidades por revisar.</p>`}
-      <details class="inv-trend-method"><summary>Cómo se calcula el impacto total valorado</summary><p>Por material: diferencia = AD − CT; costo unitario = valor total del stock AD ÷ cantidad AD. Impacto total DOP = suma de |diferencia| × costo unitario, sin compensar faltantes con sobrantes. Solo compara unidades compatibles con costo AD conocido y cantidad AD positiva; sin costo no se inventa un importe (cero explícito sí es válido). El neto conserva el signo de cada diferencia. El equivalente USD divide el impacto DOP por la tasa guardada para ese corte; si no hay tasa, queda —.</p></details></section>`;
+      <details class="inv-trend-method"><summary>Cómo se calcula el impacto total valorado</summary><p>Por material: diferencia = AD − CT; costo unitario = valor total del stock AD ÷ cantidad AD. Impacto total DOP = suma de |diferencia| × costo unitario, sin compensar faltantes con sobrantes. Solo compara unidades compatibles con costo AD conocido y cantidad AD positiva; sin costo no se inventa un importe (cero explícito sí es válido). El neto conserva el signo de cada diferencia. El equivalente USD divide el impacto DOP por la tasa registrada en cada corte. Los nuevos cortes utilizan la última tasa guardada hasta que se cambie; los cortes anteriores conservan su valor o quedan — si no tienen tasa.</p></details></section>`;
   }
   async function saveRate(button){
     if(!can('editar'))throw new Error('Tu perfil no puede guardar tasas.');
@@ -126,8 +126,9 @@
     if(!point||rate===null)throw new Error('Indica una tasa válida para el corte comparable.');
     data.settings ||= {};
     const next=D.valuationPoint(point,rate);
+    data.settings.defaultUsdRate=rate;
     data.settings.reconciliationHistory=D.reconciliationHistory(data.settings.reconciliationHistory,next);
-    usdRate='';render();await save();notify('Tasa e impacto del corte registrados.');
+    usdRate='';render();await save();notify('Tasa guardada para este corte y los próximos.');
   }
   function render(){
     const mount=document.getElementById('inventoryMount');if(!mount)return;
@@ -229,7 +230,7 @@
     const oldPoint=currentPoint();
     data.sources[snapshot.source]=snapshot;usdRate='';
     if(oldPoint)data.settings.reconciliationHistory=D.reconciliationHistory(data.settings.reconciliationHistory,oldPoint);
-    const newPoint=currentPoint();
+    const newPoint=D.valueNewPoint(data.settings,currentPoint());
     if(newPoint)data.settings.reconciliationHistory=D.reconciliationHistory(data.settings.reconciliationHistory,newPoint);
     if(snapshot.source==='ad')window.InventoryTraceDomain?.checks(data,{user:user?.email||''});
     data.settings.importLog=[{source:snapshot.source,fileName:snapshot.fileName,asOf:snapshot.asOf,semanticHash:snapshot.semanticHash,at:snapshot.importedAt,by:snapshot.importedBy,materials:snapshot.materials.length},...(data.settings.importLog||[])].slice(0,30);
@@ -333,7 +334,7 @@
     const invalid = usdRate.trim() !== '' && displayRate(usdRate) === null;
     event.target.setAttribute('aria-invalid', String(invalid));
     const hint = document.getElementById('inventoryUsdHint');
-    if (hint) hint.textContent = invalid ? 'Escribe una tasa mayor que cero.' : 'USD de consulta; guarda la tasa para conservar el equivalente histórico.';
+    if (hint) hint.textContent = invalid ? 'Escribe una tasa mayor que cero.' : 'USD de consulta; guarda solo si deseas cambiar la tasa.';
     document.querySelectorAll('#inventoryMount [data-inv-usd]').forEach(node => { node.textContent = displayUsd(node.dataset.invUsd); });
   });
   async function refreshComments(){
