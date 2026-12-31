@@ -97,3 +97,127 @@
  #inventoryMapMount .inv-kpi span{margin-bottom:4px}
  #inventoryMapMount .inv-kpi small{margin-top:3px}
 }
+
+/* Códigos y nombres: una vista de control compacta, no cinco tarjetas separadas.
+   Se limita a esta subvista; el estilo de las otras pestañas no cambia. */
+#inventoryMapMount[data-map-view="codigos"]{scroll-margin-top:86px}
+#inventoryMapMount[data-map-view="codigos"] .inv-head{margin:0 0 8px;align-items:center;gap:8px}
+#inventoryMapMount[data-map-view="codigos"] .inv-head h2{font-size:18px;line-height:1.2;margin:0}
+#inventoryMapMount[data-map-view="codigos"] .inv-head p{font-size:11px;line-height:1.3;margin:3px 0 0;overflow-wrap:anywhere}
+#inventoryMapMount[data-map-view="codigos"] .inv-head .inv-actions{gap:5px}
+#inventoryMapMount[data-map-view="codigos"] .inv-head .btn{padding:5px 8px;font-size:11px;min-height:30px}
+#inventoryMapMount[data-map-view="codigos"] .inv-head .inv-pill{font-size:10px;padding:3px 7px}
+#inventoryMapMount[data-map-view="codigos"]>.inv-notice{font-size:11px;line-height:1.35;padding:6px 9px;margin:6px 0}
+#inventoryMapMount[data-map-view="codigos"]>.inv-grid{gap:0;margin:8px 0;background:var(--surface);border:1px solid var(--border);border-radius:9px;overflow:hidden}
+#inventoryMapMount[data-map-view="codigos"]>.inv-grid>.inv-kpi{border:0;border-right:1px solid var(--border);border-radius:0;background:transparent;box-shadow:none;padding:8px 11px!important;min-height:0}
+#inventoryMapMount[data-map-view="codigos"]>.inv-grid>.inv-kpi:last-child{border-right:0}
+#inventoryMapMount[data-map-view="codigos"]>.inv-grid>.inv-kpi span{font-size:11px;line-height:1.15;margin:0 0 3px}
+#inventoryMapMount[data-map-view="codigos"]>.inv-grid>.inv-kpi strong{display:block;font-size:17px;line-height:1.25;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#inventoryMapMount[data-map-view="codigos"]>.inv-grid>.inv-kpi small{font-size:10px;line-height:1.2;margin:2px 0 0}
+#inventoryMapMount[data-map-view="codigos"]>.count-tabs{gap:5px;margin:7px 0;padding:0 0 6px}
+#inventoryMapMount[data-map-view="codigos"]>.count-tabs button{font-size:12px;min-height:32px;padding:5px 10px}
+#inventoryMapMount .invmap-codes-panel{padding:0!important;border-radius:10px;margin:0 0 9px!important;overflow:hidden;box-shadow:none}
+#inventoryMapMount .invmap-codes-heading{display:flex;align-items:center;justify-content:space-between;padding:9px 12px 5px;gap:10px}
+#inventoryMapMount .invmap-codes-heading .card-title{font-size:14px;margin:0;line-height:1.3}
+#inventoryMapMount .invmap-codes-panel .btn{font-size:11px;min-height:30px;padding:5px 9px;border-radius:6px}
+#inventoryMapMount .invmap-codes-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0!important;padding:4px 12px 9px;border-bottom:1px solid var(--border)}
+#inventoryMapMount .invmap-codes-filters #invmapSearch{min-width:150px;flex:1;min-height:32px;padding:6px 9px;font-size:12px}
+#inventoryMapMount .invmap-codes-filters .invmap-check{font-size:11px;white-space:nowrap;gap:5px;width:auto}
+#inventoryMapMount .invmap-codes-filters .invmap-check input{width:15px;height:15px;min-height:0}
+#inventoryMapMount .invmap-category{margin:0!important;padding:0!important;border:0;border-bottom:1px solid var(--border);border-radius:0;background:transparent;box-shadow:none}
+#inventoryMapMount .invmap-category:last-child{border-bottom:0}
+#inventoryMapMount .invmap-category-head{min-height:40px;padding:4px 12px;gap:10px}
+#inventoryMapMount .invmap-category-toggle{gap:7px;min-height:32px;font-size:12px;line-height:1.25;padding:3px 0}
+#inventoryMapMount .invmap-category-toggle .invmap-category-title{flex:1;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+#inventoryMapMount .invmap-category-toggle .invmap-chevron{width:18px;height:18px;font-size:13px;border-radius:4px}
+#inventoryMapMount .invmap-category-count{display:inline-flex;align-items:baseline;justify-content:flex-end;gap:4px;flex:none;white-space:nowrap;min-width:2ch}
+#inventoryMapMount .invmap-category-count strong{color:var(--primary);font-size:15px;font-variant-numeric:tabular-nums}
+#inventoryMapMount .invmap-category-count small{display:inline;font-size:10px;color:var(--muted)}
+#inventoryMapMount .invmap-category-toggle[aria-expanded=true]{color:var(--primary)}
+#inventoryMapMount .invmap-category-head .invmap-export{gap:4px}
+#inventoryMapMount .invmap-category-head .invmap-export button{font-size:11px;padding:4px 8px;min-height:29px;min-width:40px}
+#inventoryMapMount .invmap-category-body{padding:6px 12px 9px;margin:0;border-top:1px solid var(--border);background:var(--surface-2)}
+#inventoryMapMount .invmap-category-body>p{margin:0 0 5px;font-size:11px;line-height:1.35}
+#inventoryMapMount .invmap-category-body .table-wrap{margin:0;max-width:100%;overflow:auto}
+#inventoryMapMount .invmap-category-body .inv-table{table-layout:fixed;font-size:11px;width:100%;min-width:0;border-collapse:collapse}
+#inventoryMapMount .invmap-category-body .inv-table th,#inventoryMapMount .invmap-category-body .inv-table td{padding:6px 7px;white-space:normal;overflow-wrap:anywhere;max-width:none;vertical-align:middle;font-size:11px;line-height:1.25}
+#inventoryMapMount .invmap-four .inv-table th:first-child{width:37%}
+#inventoryMapMount .invmap-four .inv-table th:nth-child(2){width:34%}
+#inventoryMapMount .invmap-four .inv-table th:nth-child(3){width:17%}
+#inventoryMapMount .invmap-four .inv-table th:nth-child(4){width:12%}
+#inventoryMapMount .invmap-three .inv-table th:first-child{width:61%}
+#inventoryMapMount .invmap-three .inv-table th:nth-child(2){width:24%}
+#inventoryMapMount .invmap-three .inv-table th:nth-child(3){width:15%}
+#inventoryMapMount .invmap-same .inv-table th:first-child{width:31%}
+#inventoryMapMount .invmap-material>strong{display:inline;font-size:12px}
+#inventoryMapMount .invmap-material>small{display:inline;font-size:11px;margin:0 0 0 5px;color:var(--text)}
+#inventoryMapMount .invmap-category-body .article-history-summary{margin:2px 0;min-width:0;max-width:100%}
+#inventoryMapMount .invmap-category-body .article-comment-label{font-size:9px;color:var(--muted)}
+#inventoryMapMount .invmap-category-body .article-comment-text{margin:0;font-size:10px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#inventoryMapMount .invmap-category-body .article-comment-badge{font-size:10px;min-height:24px;padding:2px 7px;margin:2px 0 0;border-radius:5px}
+#inventoryMapMount .invmap-category-body .invmap-pair{display:grid;grid-template-columns:minmax(0,1fr) 72px minmax(88px,auto);align-items:center;gap:5px;padding:4px 0;border-bottom:1px solid var(--border)}
+#inventoryMapMount .invmap-category-body .invmap-pair:last-child{border-bottom:0}
+#inventoryMapMount .invmap-pair-qty,#inventoryMapMount .invmap-pair-value{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#inventoryMapMount .invmap-category-body .inv-pagination{font-size:10px;padding:5px 0 0}
+#inventoryMapMount[data-map-view="codigos"] .invmap-history{padding:9px 12px!important;margin:8px 0!important;border-radius:10px;box-shadow:none}
+#inventoryMapMount[data-map-view="codigos"] .invmap-history-head .card-title{font-size:13px;margin:0}
+#inventoryMapMount[data-map-view="codigos"] .invmap-history-head small{font-size:10px}
+#inventoryMapMount[data-map-view="codigos"] .invmap-history-metrics{margin:6px 0;gap:4px}
+#inventoryMapMount[data-map-view="codigos"] .invmap-history-metrics button{font-size:10px;min-height:29px;padding:4px 7px;border-radius:6px}
+#inventoryMapMount[data-map-view="codigos"] .invmap-history-summary{margin:3px 0}
+#inventoryMapMount[data-map-view="codigos"] .invmap-history-summary strong{font-size:19px}
+#inventoryMapMount[data-map-view="codigos"] .invmap-chart-bars{min-height:75px}
+#inventoryMapMount[data-map-view="codigos"] .invmap-chart-bars button{grid-template-rows:auto 47px auto}
+@media(max-width:780px){
+ #inventoryMapMount[data-map-view="codigos"]{scroll-margin-top:102px}
+ #inventoryMapMount[data-map-view="codigos"] .inv-head{gap:5px}
+ #inventoryMapMount[data-map-view="codigos"] .inv-head h2{font-size:15px}
+ #inventoryMapMount[data-map-view="codigos"]>.inv-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin:5px 0}
+ #inventoryMapMount[data-map-view="codigos"]>.inv-grid>.inv-kpi{padding:5px 8px!important}
+ #inventoryMapMount[data-map-view="codigos"]>.inv-grid>.inv-kpi:nth-child(2){border-right:0}
+ #inventoryMapMount[data-map-view="codigos"]>.inv-grid>.inv-kpi:nth-child(-n+2){border-bottom:1px solid var(--border)}
+ #inventoryMapMount[data-map-view="codigos"]>.inv-grid>.inv-kpi strong{font-size:15px}
+ #inventoryMapMount .invmap-codes-heading{padding:7px 8px 4px;gap:4px}
+ #inventoryMapMount .invmap-codes-heading .card-title{font-size:12px}
+ #inventoryMapMount .invmap-codes-filters{padding:4px 8px 7px;gap:5px}
+ #inventoryMapMount .invmap-codes-filters #invmapSearch{width:100%;flex-basis:100%;min-height:34px}
+ #inventoryMapMount .invmap-category-head{padding:4px 8px;gap:6px;min-height:43px}
+ #inventoryMapMount .invmap-category-toggle{gap:5px}
+ #inventoryMapMount .invmap-category-toggle .invmap-category-title{font-size:11px}
+ #inventoryMapMount .invmap-category-count{flex-direction:column;align-items:flex-end;gap:1px}
+ #inventoryMapMount .invmap-category-count strong{font-size:14px;line-height:1.05}
+ #inventoryMapMount .invmap-category-count small{font-size:9px;line-height:1}
+ #inventoryMapMount .invmap-category-head .invmap-export button{min-width:34px;padding:4px 6px;font-size:10px}
+ #inventoryMapMount .invmap-category-body{padding:5px 8px 8px}
+ #inventoryMapMount .invmap-category-body .inv-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #inventoryMapMount .invmap-category-body .inv-table,#inventoryMapMount .invmap-category-body .inv-table tbody{display:block}
+ #inventoryMapMount .invmap-category-body .inv-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 6px;border-bottom:1px solid var(--border);padding:5px 0}
+ #inventoryMapMount .invmap-category-body .inv-table td{display:block;padding:2px 0;border:0;min-width:0;font-size:11px}
+ #inventoryMapMount .invmap-category-body .inv-table .invmap-material,#inventoryMapMount .invmap-category-body .inv-table .invmap-extra,#inventoryMapMount .invmap-same .inv-table td,#inventoryMapMount .invmap-category-body td[colspan]{grid-column:1/-1}
+ #inventoryMapMount .invmap-category-body .inv-table td[data-label]::before{content:attr(data-label) " · ";color:var(--muted);font-size:10px;font-weight:400}
+ #inventoryMapMount .invmap-category-body .inv-table td.inv-number{font-weight:600;text-align:left;white-space:normal}
+ #inventoryMapMount .invmap-category-body .invmap-pair{grid-template-columns:minmax(0,1fr) 58px minmax(66px,auto);font-size:10px}
+ #inventoryMapMount[data-map-view="codigos"] .invmap-history{padding:8px!important}
+}
+/* Vista ejecutiva: navegación compacta solamente mientras Códigos y nombres está abierto. */
+.invmap-open[data-invmap-view="codigos"] #inventoryNavMount .count-tabs{gap:5px;margin-bottom:7px;padding-bottom:6px}
+.invmap-open[data-invmap-view="codigos"] #inventoryNavMount .count-tabs button{font-size:12px;line-height:1.2;min-height:33px;padding:7px 8px}
+@supports selector(:has(*)){
+ @media(min-width:1180px){
+  #inventoryMapMount .invmap-codes-overview:not(:has(.invmap-category-toggle[aria-expanded="true"])){display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:9px;align-items:start}
+  #inventoryMapMount .invmap-codes-overview:not(:has(.invmap-category-toggle[aria-expanded="true"])) .invmap-history{margin:0!important;min-width:0}
+  #inventoryMapMount .invmap-codes-overview:not(:has(.invmap-category-toggle[aria-expanded="true"])) .invmap-history-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #inventoryMapMount .invmap-codes-overview:not(:has(.invmap-category-toggle[aria-expanded="true"])) .invmap-history-head{gap:5px}
+  #inventoryMapMount .invmap-codes-overview:not(:has(.invmap-category-toggle[aria-expanded="true"])) .invmap-history-head select{max-width:105px;font-size:11px;padding:5px}
+ }
+}
+#inventoryMapMount[data-map-view="codigos"] .invmap-codes-heading .card-title,
+#inventoryMapMount[data-map-view="codigos"] .invmap-history-head .card-title{color:var(--text)!important}
+#inventoryMapMount[data-map-view="codigos"] .invmap-history>small.inv-muted{font-size:10px;line-height:1.25;display:block}
+#inventoryMapMount[data-map-view="codigos"] .invmap-history-summary>span{font-size:11px;line-height:1.3}
+@media(max-width:780px){
+ #inventoryMapMount .invmap-codes-heading [data-invmap=expandall]{min-height:32px!important;padding:4px 7px;font-size:10px}
+ #inventoryMapMount .invmap-codes-filters{flex-wrap:nowrap;gap:5px}
+ #inventoryMapMount .invmap-codes-filters #invmapSearch{flex:1 1 0;min-width:0;width:auto;font-size:12px}
+ #inventoryMapMount .invmap-codes-filters .invmap-check{flex:none;font-size:10px}
+}

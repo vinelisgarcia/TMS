@@ -239,18 +239,19 @@
   }
   function categoryDetails(key,d) {
     const count=d.filtered.length,limit=limits.get(key)||40;
-    const rows=key==='same'?d.filtered.slice(0,limit).map(g=>`<tr><td>${esc(g[0].name)}</td><td>${g.map(i=>`<div class="invmap-pair">${article(i)}<small>${num(i.units)} uds · ${dop(i)}</small></div>`).join('')}</td></tr>`):d.filtered.slice(0,limit).map(i=>`<tr><td>${article(i)}</td>${d.category.extra?`<td>${esc(d.extra(i))}</td>`:''}<td class="inv-number">${dop(i)}</td><td class="inv-number">${num(i.units)}</td></tr>`);
-    const heads=key==='same'?['Nombre','Códigos y comentarios']:['Artículo y comentarios',...(d.category.extra?[d.category.extra]:[]),'Valor','Unidades'];
-    return `<div class="invmap-category-body"><p class="inv-muted">${d.category.help}</p>${table(heads,rows,'Ninguno con estos filtros.')}<div class="inv-pagination"><span>${num(Math.min(count,limit))} de ${num(count)} ${key==='same'?'grupos':'referencias'}</span>${count>limit?`<button class="btn btn-outline btn-sm" data-invmap="categorymore" data-category="${key}">Mostrar más</button>`:''}</div></div>`;
+    const rows=key==='same'?d.filtered.slice(0,limit).map(g=>`<tr><td class="invmap-group-name">${esc(g[0].name)}</td><td>${g.map(i=>`<div class="invmap-pair"><div class="invmap-pair-id"><strong>${esc(i.code)}</strong>${notes(i.code)}</div><span class="invmap-pair-qty">${num(i.units)} uds</span><span class="invmap-pair-value">${dop(i)}</span></div>`).join('')}</td></tr>`):d.filtered.slice(0,limit).map(i=>`<tr><td class="invmap-material">${article(i)}</td>${d.category.extra?`<td class="invmap-extra" data-label="${esc(d.category.extra)}">${esc(d.extra(i))}</td>`:''}<td class="inv-number" data-label="Valor DOP">${dop(i)}</td><td class="inv-number" data-label="Unidades">${num(i.units)}</td></tr>`);
+    const heads=key==='same'?['Nombre','Códigos y comentarios']:['Artículo y comentarios',...(d.category.extra?[d.category.extra]:[]),'Valor DOP','Unidades'];
+    return `<div class="invmap-category-body ${key==='same'?'invmap-same':d.category.extra?'invmap-four':'invmap-three'}"><p class="inv-muted">${d.category.help}</p>${table(heads,rows,'Ninguno con estos filtros.')}<div class="inv-pagination"><span>${num(Math.min(count,limit))} de ${num(count)} ${key==='same'?'grupos':'referencias'}</span>${count>limit?`<button class="btn btn-outline btn-sm" data-invmap="categorymore" data-category="${key}">Mostrar más</button>`:''}</div></div>`;
   }
   function codeRows() {
     const index=N()?.index(A().getState())||{};
     return categories.map(c=>{
       const d=categoryData(c.key,index), open=expanded.has(c.key), count=d.filtered.length;
-      return `<section class="card invmap-category"><div class="invmap-category-head"><button type="button" class="invmap-category-toggle" data-invmap="category" data-category="${c.key}" aria-expanded="${open}"><span class="invmap-chevron">${open?'−':'+'}</span><span>${c.title}<small>${ui.query||ui.commented?num(count)+' de '+num(d.list.length):c.key==='same'?'Grupos':'Referencias'}</small></span><strong>${num(count)}</strong></button><div class="invmap-export" role="group" aria-label="Exportar ${esc(c.title)}"><button class="btn btn-outline btn-sm" data-invmap="excel" data-category="${c.key}" title="Exportar Excel con los filtros actuales" ${count?'':'disabled'}>Excel</button><button class="btn btn-outline btn-sm" data-invmap="pdf" data-category="${c.key}" title="Exportar PDF ejecutivo con los filtros actuales" ${count?'':'disabled'}>PDF</button></div></div>${open?categoryDetails(c.key,d):''}</section>`;
+      const filter=ui.query||ui.commented;
+      return `<section class="invmap-category"><div class="invmap-category-head"><button type="button" class="invmap-category-toggle" data-invmap="category" data-category="${c.key}" aria-expanded="${open}"><span class="invmap-chevron" aria-hidden="true">${open?'−':'+'}</span><span class="invmap-category-title">${c.title}</span><span class="invmap-category-count"><strong>${num(count)}</strong>${filter?`<small>de ${num(d.list.length)}</small>`:c.key==='same'?'<small>'+(count===1?'grupo':'grupos')+'</small>':''}</span></button><div class="invmap-export" role="group" aria-label="Exportar ${esc(c.title)}"><button class="btn btn-outline btn-sm" data-invmap="excel" data-category="${c.key}" title="Exportar Excel con los filtros actuales" ${count?'':'disabled'}>Excel</button><button class="btn btn-outline btn-sm" data-invmap="pdf" data-category="${c.key}" title="Exportar PDF ejecutivo con los filtros actuales" ${count?'':'disabled'}>PDF</button></div></div>${open?categoryDetails(c.key,d):''}</section>`;
     }).join('');
   }
-  const codesView = () => `<section class="card invmap-code-toolbar"><div class="inv-toolbar">${searchBox()}${commentBox()}<button class="btn btn-outline btn-sm" data-invmap="expandall">${categories.every(c=>expanded.has(c.key))?'Contraer todo':'Expandir todo'}</button></div></section><div id="invmapRows">${codeRows()}</div>${historyView()}`;
+  const codesView = () => `<div class="invmap-codes-overview"><section class="card invmap-codes-panel" aria-label="Hallazgos de códigos y nombres"><div class="invmap-codes-heading"><div class="card-title">Hallazgos de códigos y nombres</div><button class="btn btn-outline btn-sm" data-invmap="expandall">${categories.every(c=>expanded.has(c.key))?'Contraer todo':'Expandir todo'}</button></div><div class="inv-toolbar invmap-codes-filters">${searchBox()}${commentBox()}</div><div id="invmapRows">${codeRows()}</div></section>${historyView()}</div>`;
 
   function exportData(key) {
     if (!permitted() || !file || !model) return null;
@@ -310,7 +311,7 @@
     const parent = host(); if (!parent || !permitted()) return;
     let mount = document.getElementById('inventoryMapMount');
     if (!mount) { mount = document.createElement('div'); mount.id = 'inventoryMapMount'; document.getElementById('inventoryMount').after(mount); }
-    parent.classList.toggle('invmap-open', ui.open); tab();
+    parent.classList.toggle('invmap-open', ui.open); mount.dataset.mapView=ui.view; parent.dataset.invmapView=ui.open?ui.view:''; tab();
     if (!ui.open) { mount.replaceChildren(); return; }
     if (file && !model) model = build();
     const ct = A().getState().sources.ct, rate = A().getUsdRate?.();
@@ -372,7 +373,7 @@
     const left = document.querySelector('.invmap-scroll')?.scrollLeft || 0;
     render();
     const grid = document.querySelector('.invmap-scroll'); if (grid) grid.scrollLeft = left;
-    if (act === 'zone' && ui.zone) document.getElementById('invmapZone')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); else if (act !== 'open') scrollTo(0, y);
+    if (act === 'zone' && ui.zone) document.getElementById('invmapZone')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); else if (act === 'view') { if (ui.view==='codigos') { const panel=document.getElementById('inventoryMapMount'); if(panel && panel.getBoundingClientRect().top<80) panel.scrollIntoView({block:'start'}); } else scrollTo(0,y); } else if (act !== 'open') scrollTo(0, y);
   }, true);
   document.addEventListener('change', event => {
     const t = event.target;
