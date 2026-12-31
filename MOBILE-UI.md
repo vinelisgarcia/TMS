@@ -10,3 +10,4 @@ Una solicitud de densidad o coherencia visual móvil se revisa en todo el sistem
 - Si surgen nuevos módulos o vistas, incorporarlos a la misma revisión antes de publicar. Mantener el período de prueba y la publicación autorizada por Vinelis.
 
 - Ayudas estáticas en móvil: presentar un botón o desplegable de información (texto íntegro accesible). Los avisos relevantes para decidir, como ciclo perteneciente a otro corte o criterio anterior, conservan un resumen visible y permiten expandir el detalle. Mantener a la vista errores, sincronización, datos, importes, advertencias de permisos y acciones obligatorias; no ocultarlos por un selector genérico.
+- Priorizar información operativa y controles en el primer pantallazo; reducir scroll vertical innecesario con resumen, secciones plegables y datos bajo demanda. Evitar reducir texto hasta hacerlo ilegible.

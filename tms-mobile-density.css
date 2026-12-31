@@ -154,3 +154,6 @@
  body #content .view .card>.card-title + .tms-mobile-help[data-help-kind="info"]>summary::after{content:none}
  body #content .view .card>.card-title + .tms-mobile-help[data-help-kind="info"]>summary::before{width:18px;height:18px;font-size:12px}
 }
+@media screen and (max-width:780px){
+ body #content .view .card>.card-title + .tms-mobile-help[data-help-kind="info"][open]>summary{position:absolute;right:5px;top:3px}
+}
