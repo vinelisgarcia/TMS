@@ -2,7 +2,7 @@
  * Solo AÑADE una pestaña a Inventarios. No modifica ni sustituye archivos, vistas o datos existentes:
  * - Lee CT/AD, permisos y tasa con TMSInventory.
  * - Comentarios y "Añadir al guiado" son los botones originales del TMS.
- * - El Excel original se lee en el navegador, sin enviarlo. Solo se conservan sus filas normalizadas localmente por cuenta.
+ * - El Excel original se lee en el navegador, sin enviarlo. Solo se guardan sus filas normalizadas y el historial de cargas en Supabase.
  * Cargar después de inventory-comments.js. Para retirarlo basta con quitar su <script> y su <link>. */
 (function () {
   'use strict';
@@ -16,7 +16,9 @@
   let file = null, model = null, account = null, returning = '';
   const expanded = new Set(), limits = new Map();
   let activeFinding = "";
-  let storageEpoch=0, restoring=false, storageNotice="";
+  let storageEpoch=0, restoring=false, storageNotice="", revision=null, sharedHistory=[], audit=[], legacy=null;
+  const client=()=>typeof SB!=='undefined'?SB:window.SB;
+  const canUpload=()=>A()?.can('ver')&&(A()?.can('editar')||A()?.can('importar'));
   const STORAGE_DB="tms-inventory-map-locations-v1", STORAGE_STORE="lastByAccount";
   const categories = [
     {key:'double',title:'Un código con dos números en CT',label:'Dos números CT',help:'Caribetrans los trata como artículos separados.',extra:'Números de material CT'},
@@ -31,7 +33,7 @@
   function dayKey() { const d=todayRD(); return d.year+'-'+d.month+'-'+d.day; }
   const dayLabel = d => d ? d.split('-').reverse().join('/') : '—';
   const dateShort = d => d.slice(8)+'/'+d.slice(5,7);
-  function historyRead() {
+  function localHistoryRead() {
     try {
       const key=historyKey(); if (!key) return [];
       const value=JSON.parse(localStorage.getItem(key)||'[]');
@@ -39,17 +41,11 @@
       return value.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x?.day) && categories.every(c=>Number.isSafeInteger(x.counts?.[c.key])&&x.counts[c.key]>=0)).sort((a,b)=>a.day.localeCompare(b.day)).slice(-400);
     } catch (_) { return []; }
   }
-  function rememberCounts() {
-    if (!permitted() || !file || !model) return;
-    if (file.bad.length || !model.adReady) { historyNotice='Corte incompleto: no se registra en la evolución.'; return; }
-    try {
-      const key=historyKey(); if (!key) throw Error('Cuenta no disponible');
-      const day=dayKey(), counts=Object.fromEntries(categories.map(c=>[c.key,model.issues[c.key].length]));
-      const history=historyRead().filter(x=>x.day!==day);
-      history.push({day,counts});
-      localStorage.setItem(key,JSON.stringify(history.sort((a,b)=>a.day.localeCompare(b.day)).slice(-400)));
-      historyDay=day; historyNotice='';
-    } catch (_) { historyNotice='No se pudo guardar la evolución en este navegador.'; }
+  function historyRead() {
+    // Preserve historical device-only totals but never overwrite a shared day's result.
+    const days=new Map(localHistoryRead().map(x=>[x.day,{...x,local:true}]));
+    for(const entry of sharedHistory) days.set(entry.day,entry);
+    return [...days.values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(-400);
   }
   function historyView() {
     const all=historyRead(), history=all.slice(-historyRange);
@@ -57,13 +53,13 @@
     const prev=selected ? all[all.findIndex(x=>x.day===selected.day)-1] : null;
     const max=Math.max(1,...history.map(x=>x.counts[historyMetric]));
     const delta=prev ? selected.counts[historyMetric]-prev.counts[historyMetric] : null;
-    return `<section class="card invmap-history"><div class="invmap-history-head"><div><div class="card-title">Evolución de hallazgos</div><small>Última carga válida de cada día · hora RD · solo este navegador y cuenta</small></div><select id="invmapHistoryRange" aria-label="Cortes visibles"><option value="14" ${historyRange===14?'selected':''}>14 cortes</option><option value="30" ${historyRange===30?'selected':''}>30 cortes</option><option value="90" ${historyRange===90?'selected':''}>90 cortes</option></select></div>
+    return `<section class="card invmap-history"><div class="invmap-history-head"><div><div class="card-title">Evolución de hallazgos</div><small>Última carga válida de cada día · hora RD · Supabase</small></div><select id="invmapHistoryRange" aria-label="Cortes visibles"><option value="14" ${historyRange===14?'selected':''}>14 cortes</option><option value="30" ${historyRange===30?'selected':''}>30 cortes</option><option value="90" ${historyRange===90?'selected':''}>90 cortes</option></select></div>
     ${historyNotice?`<p class="inv-muted" role="status">${esc(historyNotice)}</p>`:''}
     ${!selected?'<p class="inv-muted">Los resultados empezarán a registrarse al cargar un reporte válido con el corte AD disponible.</p>':`
     <div class="invmap-history-metrics" role="group" aria-label="Categoría de evolución">${categories.map(c=>`<button type="button" class="btn btn-sm ${historyMetric===c.key?'btn-primary':'btn-outline'}" data-invmap="historymetric" data-category="${c.key}" aria-pressed="${historyMetric===c.key}"><span>${c.label}</span><strong>${num(selected.counts[c.key])}</strong></button>`).join('')}</div>
-    <div class="invmap-history-summary"><strong>${num(selected.counts[historyMetric])}</strong><span>${dayLabel(selected.day)} · ${delta===null?'Primer corte':delta===0?'Sin cambios':(delta>0?'+':'−')+num(Math.abs(delta))+' respecto al '+dayLabel(prev.day)}</span></div>
+    <div class="invmap-history-summary"><strong>${num(selected.counts[historyMetric])}</strong><span>${dayLabel(selected.day)}${selected.local?' · Historial local anterior':''} · ${delta===null?'Primer corte':delta===0?'Sin cambios':(delta>0?'+':'−')+num(Math.abs(delta))+' respecto al '+dayLabel(prev.day)}</span></div>
     <div class="invmap-chart" aria-label="Evolución por corte"><div class="invmap-chart-bars">${history.map(x=>`<button type="button" data-invmap="historyday" data-day="${x.day}" aria-pressed="${x.day===selected.day}" title="${dayLabel(x.day)}: ${num(x.counts[historyMetric])}" aria-label="${dayLabel(x.day)}: ${num(x.counts[historyMetric])}"><span>${num(x.counts[historyMetric])}</span><i style="--bar:${Math.max(2,x.counts[historyMetric]/max*100)}%"></i><small>${dateShort(x.day)}</small></button>`).join('')}</div></div>
-    <small class="inv-muted">La evolución conserva solo los totales por día. El último reporte de ubicaciones se conserva en este navegador y cuenta; los días sin carga no se rellenan.</small>`}</section>`;
+    <small class="inv-muted">La evolución compartida conserva los totales por día. Los cortes locales anteriores se identifican como tales; los días sin carga no se rellenan.</small>`}</section>`;
   }
   // Guardado local por cuenta: no almacena el archivo binario, credenciales ni datos de SAP/AD.
   // Solo una transacción exitosa sustituye el último reporte; nunca se vacía antes de escribir.
@@ -99,32 +95,83 @@
       };
     });
   }
+  function current(owner,epoch) { return permitted() && owner===account && epoch===storageEpoch; }
+  function acceptShared(result) {
+    if (!result || !Number.isSafeInteger(result.revision) || result.revision<0) throw Error('Respuesta del TMS no válida.');
+    const saved=result.report;
+    if (saved && (!validStored({...saved,owner:account,version:1},account) || saved.revision!==result.revision)) throw Error('Reporte compartido no válido.');
+    if (!saved && result.revision!==0) throw Error('Reporte compartido no disponible.');
+    if (revision!==result.revision) {
+      file=saved?{...saved,bad:[],saved:true}:null;
+      model=null;ui.zone='';ui.limit=40;limits.clear();activeFinding='';
+    }
+    revision=result.revision;
+    sharedHistory=Array.isArray(result.history)?result.history.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x?.day)&&categories.every(c=>Number.isSafeInteger(x.counts?.[c.key])&&x.counts[c.key]>=0)):[];
+    audit=Array.isArray(result.events)?result.events:[];
+    legacy=null;
+  }
+  async function rpc(name,params={}) {
+    const sb=client();
+    if(!sb?.rpc) throw Error('Conexión con el TMS no disponible.');
+    const {data,error}=await sb.rpc(name,params);
+    if(error) throw Error(error.message||'No se pudo conectar con el TMS.');
+    return data;
+  }
   async function restoreSaved() {
     if (!permitted() || !account || restoring || ui.busy) return;
     const owner=account, epoch=storageEpoch;
-    restoring=true; storageNotice=''; render();
+    restoring=true;storageNotice='';render();
     try {
-      const saved=await localReport(owner,null,epoch);
-      if (!permitted() || epoch!==storageEpoch || owner!==account) return;
-      if (saved && !validStored(saved,owner)) throw Error('El reporte guardado no es válido');
-      if (saved && (!file || file.loadedAt!==saved.loadedAt)) {
-        // Volver a abrir no es una carga nueva: no registrar otro día en la evolución.
-        file={name:saved.name,rows:saved.rows,bad:[],loadedAt:saved.loadedAt,saved:true};
-        model=null;ui.zone='';ui.limit=40;limits.clear();activeFinding='';
+      const result=await rpc('tms_inventory_map_read');
+      if(!current(owner,epoch))return;
+      acceptShared(result);
+      if(!file&&canUpload()){
+        try{
+          const saved=await localReport(owner,null,epoch);
+          if(current(owner,epoch)&&validStored(saved,owner))legacy=saved;
+        }catch(_){}
       }
-    } catch(error) {
-      if (!permitted() || epoch!==storageEpoch || owner!==account) return;
-      storageNotice='No se pudo recuperar el último reporte guardado. Puedes volver a seleccionarlo.';
+    }catch(error){
+      if(!current(owner,epoch))return;
+      revision=null;
+      storageNotice='No se pudo consultar Supabase. No se reemplazará el reporte. Reintenta la conexión.';
     }
-    if (!permitted()||epoch!==storageEpoch||owner!==account) return;
+    if(!current(owner,epoch))return;
     restoring=false;render();
+  }
+  async function saveShared(candidate,owner,epoch) {
+    if(!canUpload()||revision===null)throw Error('Necesitas conexión con el TMS y permiso de carga.');
+    const calculation=build(candidate.rows);
+    const cut=A().getState().sources.ad?.asOf||null;
+    const counts=calculation.adReady&&cut?Object.fromEntries(categories.map(c=>[c.key,calculation.issues[c.key].length])):null;
+    const params={p_expected_revision:revision,p_request_id:crypto.randomUUID(),p_name:candidate.name,p_rows:candidate.rows,p_counts:counts,p_ad_cut:cut};
+    try{
+      const result=await rpc('tms_inventory_map_save',params);
+      if(!current(owner,epoch))return;
+      acceptShared(result);historyDay='';historyNotice=counts?'':'Corte AD no disponible: se conservan las ubicaciones, pero no se registra evolución.';
+      storageNotice='Reporte guardado en Supabase. Disponible para todos los usuarios autorizados.';
+    }catch(error){
+      if(!current(owner,epoch))return;
+      // Read back on an ambiguous network failure, without silently replacing a newer report.
+      try{const result=await rpc('tms_inventory_map_read');if(current(owner,epoch))acceptShared(result);}
+      catch(_){if(current(owner,epoch))revision=null;}
+      throw Error(error.message+' Revisa el último reporte del TMS antes de volver a cargar.');
+    }
+  }
+  async function recoverLegacy(){
+    if(!legacy||ui.busy||restoring||!canUpload()||revision!==0)return;
+    const owner=account,epoch=storageEpoch,candidate=legacy;
+    ui.busy=true;ui.error='';render();
+    try{await saveShared(candidate,owner,epoch);}
+    catch(error){if(current(owner,epoch))ui.error=error.message;}
+    if(current(owner,epoch)){ui.busy=false;render();}
   }
   const loadLabel=stamp=>new Intl.DateTimeFormat('es-DO',{timeZone:'America/Santo_Domingo',dateStyle:'short',timeStyle:'short'}).format(new Date(stamp));
 
   // Retirar los datos de la memoria/DOM si el permiso o la cuenta cambian.
   // El archivo local se recuperará solamente para su misma cuenta autorizada.
   function clearMap() {
-    storageEpoch++;restoring=false;storageNotice='';file = null; model = null; returning = ''; expanded.clear(); limits.clear(); activeFinding=""; historyMetric='double'; historyDay=''; historyRange=14; historyNotice='';
+    storageEpoch++;restoring=false;storageNotice='';revision=null;sharedHistory=[];audit=[];legacy=null;file = null; model = null; returning = ''; expanded.clear(); limits.clear(); activeFinding=""; historyMetric='double'; historyDay=''; historyRange=14; historyNotice='';
     Object.assign(ui, { open: false, view: 'mapa', zone: '', query: '', priority: '', commented: false, limit: 40, error: '', busy: false, guiding: false });
     host()?.classList.remove('invmap-open');
     document.getElementById('inventoryMapMount')?.replaceChildren();
@@ -174,7 +221,7 @@
     const owner = account, epoch=storageEpoch;
     ui.error = ''; storageNotice=''; ui.busy = true; render();
     try {
-      if (!A().can('ver')) throw Error('Tu perfil no puede consultar este inventario.');
+      if (!canUpload()||revision===null) throw Error('Tu perfil no puede cargar el reporte o falta conexión con Supabase.');
       if (!/\.xlsx?$/i.test(input.name)) throw Error('Selecciona un Excel (.xlsx o .xls).');
       if (input.size > 30 * 1024 * 1024) throw Error('El archivo supera 30 MB.');
       const book = XLSX.read(await input.arrayBuffer(), { type: 'array' });
@@ -183,16 +230,7 @@
       if (next.bad.length) throw Error('El reporte tiene '+num(next.bad.length)+' filas sin código o cantidad válida (filas '+next.bad.slice(0,10).join(', ')+'). Se conserva el último reporte válido.');
       const candidate={owner,version:1,name:input.name,loadedAt:new Date().toISOString(),rows:next.rows};
       if (!validStored(candidate,owner)) throw Error('El reporte no es válido. Se conserva el último reporte.');
-      let saved=true;
-      try {await localReport(owner,candidate,epoch);}
-      catch(error) {
-        if (!permitted() || epoch!==storageEpoch || owner!==account) return;
-        if (file) throw Error('No se pudo guardar el nuevo reporte en este navegador. Se conserva el anterior.');
-        saved=false;storageNotice='El reporte se muestra temporalmente porque no se pudo guardar en este navegador.';
-      }
-      if (!permitted() || epoch!==storageEpoch || owner!==account) return;
-      file = { name: candidate.name, rows:candidate.rows, bad:[], loadedAt:candidate.loadedAt, saved };
-      model = build(); ui.zone = ''; ui.limit = 40; limits.clear(); activeFinding=''; rememberCounts();
+      await saveShared(candidate,owner,epoch);
     } catch (error) { if (!permitted() || epoch!==storageEpoch || owner!==account) return; ui.error = error.message; }
     if (!permitted() || epoch!==storageEpoch || owner!==account) return;
     ui.busy = false; render();
@@ -200,12 +238,12 @@
 
   const words = text => plain(text).split(' ').filter(w => /^[a-z]{4,}$/.test(w)).map(w => w.slice(0, 4));
 
-  function build() {
+  function build(sourceRows=file.rows) {
     const ad = new Map((A().getState().sources.ad?.materials || []).map(m => [m.code, m]));
     const cost = code => { const m = ad.get(code); return m && m.quantity > 0 && m.totalValueDop > 0 ? m.totalValueDop / m.quantity : null; };
     const items = new Map(), zones = new Map(), positions = new Map();
     const out = { items, zones, positions, units: 0, value: 0, noCost: 0, noCostUnits: 0, offUnits: 0, blocked: 0, adReady: ad.size > 0 };
-    for (const r of file.rows) {
+    for (const r of sourceRows) {
       let it = items.get(r.code);
       if (!it) items.set(r.code, it = { code: r.code, cost: cost(r.code), adName: ad.get(r.code)?.description || '', texts: new Set(), materials: new Map(), spots: new Map(), units: 0, racked: 0, blocked: 0 });
       it.units += r.quantity; it.texts.add(r.description);
@@ -389,6 +427,10 @@
     } catch(error) { if(permitted()&&account===owner){ui.error='No se pudo generar el PDF: '+error.message;render();} }
   }
 
+  function auditView(){
+    if(!audit.length)return '';
+    return `<details class="card invmap-audit"><summary class="card-title">Historial de cargas · ${audit.length===50?'Últimas 50':audit.length}</summary><div class="invmap-scroll"><table class="invmap-grid"><thead><tr><th>Fecha RD</th><th>Usuario</th><th>Reporte</th><th>Filas</th></tr></thead><tbody>${audit.map(x=>`<tr><td>${esc(loadLabel(x.saved_at))}</td><td>${esc(x.actor_email)}</td><td>${esc(x.name)}</td><td>${num(x.row_count)}</td></tr>`).join('')}</tbody></table></div></details>`;
+  }
   function render() {
     const parent = host(); if (!parent || !permitted()) return;
     let mount = document.getElementById('inventoryMapMount');
@@ -397,12 +439,12 @@
     if (!ui.open) { mount.replaceChildren(); return; }
     if (file && !model) model = build();
     const ct = A().getState().sources.ct, rate = A().getUsdRate?.();
-    const picker = `<label class="btn ${file ? 'btn-outline' : 'btn-primary'}" for="invmapFile">${ui.busy ? 'Guardando…' : file ? 'Cambiar reporte' : 'Elegir reporte de Caribetrans'}</label><input id="invmapFile" type="file" accept=".xlsx,.xls" class="invmap-file" ${ui.busy||restoring?'disabled':''}>`;
-    mount.innerHTML = `<header class="inv-head"><div><h2>Mapa de inventario CT</h2>${file ? `<p class="inv-muted">${esc(file.name)} · ${file.saved?'Guardado':'Temporal'} ${loadLabel(file.loadedAt)} RD</p>` : ''}</div><div class="inv-actions">${N()?.summary(A().getState()) || ''}${file ? picker : ''}</div></header>${ui.error ? `<div class="inv-notice inv-error" role="alert">${esc(ui.error)}</div>` : ''}${storageNotice?`<div class="inv-notice" role="status">${esc(storageNotice)}</div>`:''}`
-      + (!file ? `<div class="inv-empty"><h3>${restoring?'Recuperando último reporte…':'Falta el reporte con ubicaciones'}</h3><p class="inv-muted">El último reporte válido se conserva en este navegador y cuenta. El Excel original no se envía ni reemplaza existencias.</p><p>${restoring?'':picker}</p></div>${historyRead().length?historyView():''}`
+    const picker = !canUpload()||revision===null||restoring||ui.busy ? '' : `<label class="btn ${file ? 'btn-outline' : 'btn-primary'}" for="invmapFile">${ui.busy ? 'Guardando…' : file ? 'Cambiar reporte' : 'Elegir reporte de Caribetrans'}</label><input id="invmapFile" type="file" accept=".xlsx,.xls" class="invmap-file" ${ui.busy||restoring?'disabled':''}>`;
+    mount.innerHTML = `<header class="inv-head"><div><h2>Mapa de inventario CT</h2>${file ? `<p class="inv-muted">${esc(file.name)} · Guardado ${loadLabel(file.loadedAt)} RD${file.by?' · '+esc(file.by):''}</p>` : ''}</div><div class="inv-actions">${N()?.summary(A().getState()) || ''}${file ? picker : ''}<button class="btn btn-outline btn-sm" data-invmap="refresh" ${restoring||ui.busy?'disabled':''}>Actualizar</button></div></header>${ui.error ? `<div class="inv-notice inv-error" role="alert">${esc(ui.error)}</div>` : ''}${storageNotice?`<div class="inv-notice" role="status">${esc(storageNotice)}</div>`:''}`
+      + (!file ? `<div class="inv-empty"><h3>${restoring?'Recuperando último reporte…':'Falta el reporte con ubicaciones'}</h3><p class="inv-muted">El último reporte válido se conserva en Supabase para todos los usuarios autorizados. Solo se guardan las ubicaciones normalizadas, no el Excel ni cambios de existencias.</p><p>${restoring?'':picker}</p>${legacy&&canUpload()?`<p><button class="btn btn-outline" data-invmap="recover">Guardar último reporte de este dispositivo en TMS</button></p>`:''}</div>${historyRead().length?historyView():''}`
         : `${file.bad.length ? `<div class="inv-notice inv-error">${file.bad.length} filas sin código o cantidad quedaron fuera: ${file.bad.slice(0, 10).join(', ')}.</div>` : ''}${!model.adReady ? '<div class="inv-notice">Falta el reporte AD: no se puede calcular el valor.</div>' : ''}${ct && Math.abs(ct.totals.quantity - model.units) > .001 ? `<div class="inv-notice">Este Excel tiene ${num(model.units)} unidades y el corte CT cargado en el TMS (${esc(ct.asOf.split('-').reverse().join('/'))}) tiene ${num(ct.totals.quantity)}. Son extracciones distintas.</div>` : ''}
         <div class="inv-grid"><div class="inv-kpi"><span>Valor a costo AD</span><strong>RD$${num(model.value)}</strong>${rate ? `<small>USD ${num(model.value / rate)}</small>` : ''}</div><div class="inv-kpi"><span>Unidades</span><strong>${num(model.units)}</strong>${model.offUnits ? `<small>${num(model.offUnits)} fuera del mapa, sin posición de rack</small>` : ''}</div><div class="inv-kpi"><span>Artículos</span><strong>${num(model.items.size)}</strong></div><div class="inv-kpi"><span>Artículos sin valoración</span><strong>${num(model.noCost)}</strong><small>${num(model.noCostUnits)} unidades</small></div></div>
-        <div class="count-tabs" role="group" aria-label="Vistas del mapa">${[['mapa', 'Mapa de calor'], ['consolidar', 'Consolidar'], ['codigos', 'Códigos y nombres']].map(([k, l]) => `<button data-invmap="view" data-view="${k}" class="${ui.view === k ? 'active' : ''}" aria-pressed="${ui.view === k}">${l}</button>`).join('')}</div>${{ mapa: ()=>mapView()+historyView(), consolidar: consolidateView, codigos: codesView }[ui.view]()}`);
+        <div class="count-tabs" role="group" aria-label="Vistas del mapa">${[['mapa', 'Mapa de calor'], ['consolidar', 'Consolidar'], ['codigos', 'Códigos y nombres']].map(([k, l]) => `<button data-invmap="view" data-view="${k}" class="${ui.view === k ? 'active' : ''}" aria-pressed="${ui.view === k}">${l}</button>`).join('')}</div>${{ mapa: ()=>mapView()+historyView(), consolidar: consolidateView, codigos: codesView }[ui.view]()}`)+auditView();
   }
 
   function tab() {
@@ -449,6 +491,8 @@
     if (act==='historymetric') historyMetric=b.dataset.category;
     if (act==='historyday') historyDay=b.dataset.day;
     if (act === 'open') { ui.open = true; returning = ''; restoreSaved(); }
+    if (act === 'refresh') { restoreSaved(); return; }
+    if (act === 'recover') { recoverLegacy(); return; }
     if (act === 'view') { ui.view = b.dataset.view; ui.limit = 40; }
     if (act === 'metric') ui.metric = b.dataset.metric;
     if (act === 'more') ui.limit += 40;
