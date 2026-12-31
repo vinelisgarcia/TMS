@@ -126,3 +126,6 @@
  body #content #tmsMxPage :is(.mx-toolbar,.mx-actions,.mx-grid){gap:6px}
  body #content #tmsMxPage .mx-note{font-size:.73rem;line-height:1.35}
 }
+@media screen and (max-width:600px){
+ #moduleHome .tms-mobile-today-tabs button{font-size:clamp(9px,2.65vw,11px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;padding-inline:1px}
+}
