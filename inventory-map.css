@@ -1,0 +1,21 @@
+/* Mapa de inventario CT. Solo clases propias (invmap-*); usa los colores del tema activo del TMS. */
+#inventoryMapMount{max-width:1600px;margin:auto;color:var(--text)}
+.invmap-open>#inventoryMount,.invmap-open>#inventoryCountMount{display:none!important}
+.invmap-open #inventoryNavMount .count-tabs button.active:not([data-invmap]){background:var(--surface);color:var(--text);border-color:var(--border)}
+#inventoryMapMount .card{margin-bottom:16px}
+.invmap-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.invmap-scroll{overflow-x:auto;padding:4px 2px 10px}
+.invmap-grid{border-collapse:separate;border-spacing:3px;width:100%}
+.invmap-grid th{font-size:12px;font-weight:600;color:var(--muted);padding:2px 6px;text-align:center}
+.invmap-grid tbody th{position:sticky;left:0;z-index:1;background:var(--glass-solid,var(--surface))}
+.invmap-grid td{padding:0;min-width:52px}
+.invmap-empty{background:var(--surface-2);border-radius:5px}
+.invmap-cell{width:100%;min-height:44px;border:0;border-radius:5px;cursor:pointer;font:inherit;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text);background:color-mix(in srgb,var(--primary) var(--heat),var(--surface-2))}
+.invmap-cell.invmap-hot{color:#fff}
+.invmap-cell:hover,.invmap-cell:focus-visible,.invmap-cell[aria-pressed=true]{outline:3px solid var(--warning);outline-offset:-1px}
+.invmap-legend{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+.invmap-legend i{width:160px;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--surface-2),var(--primary))}
+.invmap-check{display:flex;align-items:center;gap:8px;font-size:13px}
+.invmap-check input{width:20px;height:20px}
+.invmap-pair{padding:6px 0}
+
