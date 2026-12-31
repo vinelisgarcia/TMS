@@ -129,3 +129,28 @@
 @media screen and (max-width:600px){
  #moduleHome .tms-mobile-today-tabs button{font-size:clamp(9px,2.65vw,11px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;padding-inline:1px}
 }
+@media screen and (max-width:780px){
+ /* Native disclosure, accessible by touch/keyboard and with original text preserved. */
+ body #content .view .tms-mobile-help{margin:3px 0 5px;min-width:0;max-width:100%}
+ body #content .view .tms-mobile-help[data-help-kind="warning"]:not([open]){display:inline-block;margin:2px 4px 4px 0;vertical-align:top}
+ body #content .view .tms-mobile-help>summary{display:inline-flex;align-items:center;gap:5px;min-height:34px;max-width:100%;padding:3px 7px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:.72rem;font-weight:600;line-height:1.25;overflow-wrap:anywhere;cursor:pointer;list-style:none}
+ body #content .view .tms-mobile-help>summary::-webkit-details-marker{display:none}
+ body #content .view .tms-mobile-help>summary::before{content:'i';display:grid;place-items:center;border:1px solid currentColor;border-radius:50%;width:15px;height:15px;min-width:15px;font-size:11px;line-height:1;font-weight:750}
+ body #content .view .tms-mobile-help>summary::after{content:'+';font-size:.8rem;color:var(--muted);margin-inline-start:1px}
+ body #content .view .tms-mobile-help[open]>summary::after{content:'−'}
+ body #content .view .tms-mobile-help[data-help-kind="warning"]>summary{border-color:var(--warning);color:var(--text);background:color-mix(in srgb,var(--warning) 12%,var(--glass-solid,var(--surface)))}
+ body #content .view .tms-mobile-help[data-help-kind="warning"]>summary::before{content:'!';border-color:var(--warning);color:var(--text)}
+ body #content .view .tms-mobile-help[data-help-kind="info"]>summary{color:var(--muted);font-weight:500;background:transparent}
+ body #content .view .tms-mobile-help[open]>[data-mobile-help-original]{margin:5px 0 0!important;font-size:.73rem;line-height:1.35;padding:6px 8px;border-left:2px solid var(--border);background:var(--glass-solid,var(--surface));overflow-wrap:anywhere}
+ body #content .view .tms-mobile-help[data-help-kind="warning"][open]>[data-mobile-help-original]{border-left-color:var(--warning)}
+ body #content .view .tms-mobile-help>summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+}
+@media screen and (max-width:780px){
+ /* Help immediately after a card title: icon in the title row, no extra row while closed. */
+ body #content .view .card:has(> .card-title + .tms-mobile-help[data-help-kind="info"]){position:relative}
+ body #content .view .card:has(> .card-title + .tms-mobile-help[data-help-kind="info"])>.card-title{padding-right:40px}
+ body #content .view .card>.card-title + .tms-mobile-help[data-help-kind="info"]:not([open]){position:absolute;right:5px;top:3px;margin:0}
+ body #content .view .card>.card-title + .tms-mobile-help[data-help-kind="info"]>summary{width:34px;height:34px;min-height:34px;padding:0;justify-content:center;font-size:0!important;gap:0;background:transparent;border:0}
+ body #content .view .card>.card-title + .tms-mobile-help[data-help-kind="info"]>summary::after{content:none}
+ body #content .view .card>.card-title + .tms-mobile-help[data-help-kind="info"]>summary::before{width:18px;height:18px;font-size:12px}
+}
