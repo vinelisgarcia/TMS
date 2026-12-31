@@ -309,3 +309,42 @@ body #inventoryMount .inv-top-panel .inv-rank-usd{font-size:.69rem;line-height:1
  body #inventoryMount .inv-top-panel .article-history-summary .article-comment-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;font-size:.64rem;line-height:1.25}
  body #inventoryMount .inv-top-panel .article-history-summary .article-comment-label{font-size:.61rem}
 }
+
+/* Resultados y bitácora: conservar el artículo al desplazar ambas tablas.
+   No cambia la vista de catálogo, el flujo de conteo ni los datos del ciclo. */
+body #inventoryCountMount[data-count-view="results"] #countBody .table-wrap {
+  position:relative;isolation:isolate;overflow-x:auto;
+  overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+}
+body #inventoryCountMount[data-count-view="results"] #countBody .inv-table {
+  border-collapse:separate;border-spacing:0;
+}
+body #inventoryCountMount[data-count-view="results"] #countBody .inv-table tr>th:first-child,
+body #inventoryCountMount[data-count-view="results"] #countBody .inv-table tr>td:first-child:not([colspan]) {
+  position:sticky;left:0;z-index:2;
+  background:var(--glass-solid,var(--surface));
+  box-shadow:inset -1px 0 var(--border),3px 0 6px -4px #18243b80;
+}
+body #inventoryCountMount[data-count-view="results"] #countBody .inv-table tr>th:first-child {
+  background:var(--surface-2);z-index:3;
+}
+@media(max-width:780px) {
+ body #inventoryCountMount[data-count-view="results"] .inv-head{margin-bottom:6px;gap:5px}
+ body #inventoryCountMount[data-count-view="results"] .inv-eyebrow{display:none}
+ body #inventoryCountMount[data-count-view="results"] .inv-head h2{font-size:.95rem;margin:0 0 2px}
+ body #inventoryCountMount[data-count-view="results"] .inv-head p{font-size:.68rem;line-height:1.3;margin:0}
+ body #inventoryCountMount[data-count-view="results"] .inv-head .inv-actions{gap:4px}
+ body #inventoryCountMount[data-count-view="results"] .inv-head .inv-actions .btn{min-height:36px!important;font-size:.68rem;padding:4px 7px}
+ body #inventoryCountMount[data-count-view="results"] .inv-notice{margin:6px 0;padding:7px 9px;font-size:.72rem;line-height:1.35}
+ body #inventoryCountMount[data-count-view="results"] #countBody>.card{padding:8px!important;margin-bottom:8px!important;min-width:0}
+ body #inventoryCountMount[data-count-view="results"] #countBody .card-title{font-size:.84rem;margin:0 0 4px}
+ body #inventoryCountMount[data-count-view="results"] #countBody .inv-actions{gap:5px;flex-wrap:wrap}
+ body #inventoryCountMount[data-count-view="results"] #countBody .inv-actions>.btn{flex:0 0 auto!important;width:auto!important;min-height:36px!important;font-size:.68rem;padding:5px 9px}
+ body #inventoryCountMount[data-count-view="results"] #countBody>.card>p.inv-muted{font-size:.68rem;line-height:1.3;margin:4px 0 7px}
+ body #inventoryCountMount[data-count-view="results"] #countBody .inv-table{width:max-content;min-width:100%;font-size:.72rem}
+ body #inventoryCountMount[data-count-view="results"] #countBody .inv-table :is(th,td){padding:7px 8px;font-size:.72rem;line-height:1.25;white-space:normal;overflow-wrap:anywhere;min-width:68px;max-width:160px;vertical-align:top}
+ body #inventoryCountMount[data-count-view="results"] #countBody .inv-table tr>:first-child:not([colspan]){width:clamp(106px,32vw,140px);min-width:clamp(106px,32vw,140px);max-width:clamp(106px,32vw,140px)}
+ body #inventoryCountMount[data-count-view="results"] #countBody .inv-table tr>:nth-child(2){min-width:138px}
+ body #inventoryCountMount[data-count-view="results"] #countBody .inv-table small{font-size:.66rem;line-height:1.25;margin-top:3px}
+ body #inventoryCountMount[data-count-view="results"] #countBody .inv-table td .btn{min-height:36px!important;max-width:100%;font-size:.67rem;padding:5px 8px;margin-top:4px;white-space:normal}
+}
