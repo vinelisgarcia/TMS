@@ -1,0 +1,128 @@
+/* Shared phone-density layer. No print or desktop styles.
+   Respect explicit reading-size choices, use the same theme tokens, keep all actions available. */
+@media screen and (max-width:780px) {
+ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ body #content .view,body.module-hoy #moduleHome{padding:8px 9px 12px}
+ body #content .view :is(.card,.chart-card){min-width:0;padding:9px;margin-bottom:8px;border-radius:11px!important}
+ body #content .view :is(.card-title,.chart-card-title){font-size:.84rem;line-height:1.25;margin-bottom:5px}
+ body #content .view :is(.inv-head,.audit-module-head,.fiscal-heading,.mx300-heading){gap:5px;margin:0 0 7px}
+ body #content .view :is(.inv-head h2,.audit-module-head h2,.fiscal-heading h2,.mx300-heading h2){font-size:1rem;line-height:1.25;margin:0 0 3px}
+ body #content .view :is(.inv-eyebrow,.audit-eyebrow,.fiscal-eyebrow){display:none}
+ body #content .view :is(.inv-head p,.inv-muted,.audit-muted,.fiscal-heading p){font-size:.73rem;line-height:1.35;margin:4px 0}
+ body #content .view :is(.inv-notice,.audit-notice,.fiscal-warning){font-size:.73rem;line-height:1.35;margin:6px 0;padding:8px 9px;overflow-wrap:anywhere}
+ body #content .view :is(.inv-actions,.audit-actions,.audit-toolbar,.view-toolbar,.inv-toolbar,.fiscal-actions){gap:5px;margin-block:5px;min-width:0}
+ body #content .view :is(.inv-actions,.audit-actions,.fiscal-actions)>.btn{flex:0 1 auto;min-width:0;width:auto}
+ body #content .view :is(.btn,.filter-btn){min-height:40px;padding:5px 8px;font-size:.73rem;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+ body #content .view :is(.btn-sm,.inv-table .btn,.audit-table .btn){min-height:36px;font-size:.69rem}
+ body #content .view :is(.count-tabs,.audit-tabs,.fiscal-tabs,.mx300-tabs){gap:4px;margin-bottom:7px;padding-bottom:5px}
+ body #content .view .count-tabs button{min-height:40px;font-size:.73rem;padding:5px 9px}
+ body #content .view :is(.inv-grid,.audit-stat-grid,.stats,.fiscal-stats,.mx300-stats){gap:6px;margin-block:7px;min-width:0}
+ body #content .view :is(.inv-kpi,.audit-stat-grid>article,.kpi-card,.stat-box,.mx300-kpi){padding:8px;min-width:0}
+ body #content .view :is(.inv-kpi>strong,.audit-stat-grid strong,.kpi-val,.stat-value,.mx300-kpi strong){font-size:1rem;line-height:1.25;overflow-wrap:anywhere}
+ body #content .view :is(.inv-kpi>span,.inv-kpi>small,.audit-stat-grid span,.kpi-label,.stat-label){font-size:.7rem;line-height:1.3;margin:2px 0}
+ body #content .view :is(.inv-form,.audit-form-grid,.fiscal-form-grid,.commercial-filter-grid,.config-grid){gap:6px;margin-block:7px;min-width:0}
+ body #content .view :is(.inv-form,.audit-form-grid,.fiscal-form-grid) label{min-width:0;gap:3px;font-size:.73rem;line-height:1.3}
+ body #content .view :is(.inv-form,.audit-form-grid,.fiscal-form-grid) :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=file]){min-height:40px;padding:5px 7px;max-width:100%}
+ body #content .view :is(.table-wrap,.commercial-table-wrap,.transit-table-wrap){max-width:100%;min-width:0;overscroll-behavior-x:contain}
+ body #content .view :is(.inv-table,.audit-table,.data-table) :is(th,td){padding:6px 8px;font-size:.73rem;line-height:1.3;overflow-wrap:anywhere}
+ body #content .view :is(.inv-table,.audit-table,.data-table) td small{font-size:.68rem;line-height:1.25;margin-top:3px}
+ body #content .view :is(.inv-empty,.audit-empty,.empty-state){min-height:0;padding:14px 9px;margin:6px 0}
+ body #content .view :is(.inv-empty h3,.audit-empty h3,.empty-state h3){font-size:.9rem;margin:0 0 5px}
+ body #content :is(#inventoryCountMount,#showroomCountMount) :is(.count-layout,.count-queue){gap:6px}
+ body #content :is(#inventoryCountMount,#showroomCountMount) .count-layout h3{font-size:.86rem;line-height:1.3;margin:5px 0}
+ body #content :is(#inventoryCountMount,#showroomCountMount) .count-task{padding:7px;gap:3px;font-size:.74rem;line-height:1.3;min-height:40px}
+ body #content :is(#inventoryCountMount,#showroomCountMount) .count-task small{font-size:.68rem;line-height:1.2}
+ body #content #showroomMount .inv-sources{gap:6px;margin-bottom:6px}
+ body #content #showroomMount .inv-source{padding:8px;margin-bottom:0}
+ body #content #showroomMount .inv-source h3{font-size:.79rem;margin:0 0 4px}
+ body #content #showroomMount .inv-source-meta{font-size:.73rem;line-height:1.35;margin:4px 0}
+ body #content #showroomMount :is(.inv-source-meta,.inv-source details) small{font-size:.67rem}
+ body #content #showroomMount .inv-source .btn{margin-top:4px}
+ body #content #showroomCountMount .table-wrap{position:relative;isolation:isolate;overflow-x:auto}
+ body #content #showroomCountMount .inv-table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%}
+ body #content #showroomCountMount .inv-table :is(th,td){white-space:normal;min-width:78px;max-width:155px}
+ body #content #showroomCountMount .inv-table tr>:first-child:not([colspan]){position:sticky;left:0;z-index:2;background:var(--glass-solid,var(--surface));box-shadow:inset -1px 0 var(--border),3px 0 6px -4px #18243b80;width:clamp(106px,32vw,140px);min-width:clamp(106px,32vw,140px);max-width:clamp(106px,32vw,140px)}
+ body #content #showroomCountMount .inv-table tr>th:first-child{background:var(--surface-2);z-index:3}
+ body #content .view .sap-import-grid{gap:6px}
+ body #content .view .sap-import-tile{padding:9px}
+ body #content .view .sap-import-tile header{gap:6px;margin:0 0 5px}
+ body #content .view .sap-import-tile h2{font-size:.85rem}
+ body #content .view .sap-import-tile :is(p,.sap-file-status){font-size:.72rem;line-height:1.3;margin:4px 0}
+ body #content .view .sap-import-help{margin-top:6px;font-size:.73rem;line-height:1.4}
+ body #content .view :is(.fiscal-editor,.fiscal-section,.fiscal-drop){padding:8px}
+ body #content .view :is(.config-client-item,.audit-entry,.audit-log-row){padding:7px}
+ body #content .view .inv-method p{font-size:.73rem;line-height:1.4;margin:5px 0}
+ /* Scrollable identity tables are detected by the presentation helper; never pin checkboxes or card layouts. */
+ body #content .view .tms-mobile-identity-wrap{position:relative;isolation:isolate;overflow-x:auto}
+ body #content .view .tms-mobile-identity-table{border-collapse:separate;border-spacing:0}
+ body #content .view .tms-mobile-identity-table tr>:first-child:not([colspan]){position:sticky;left:0;z-index:2;background:var(--glass-solid,var(--surface));box-shadow:inset -1px 0 var(--border),3px 0 6px -4px #18243b80;min-width:106px;max-width:140px;overflow-wrap:anywhere;white-space:normal}
+ body #content .view .tms-mobile-identity-table tr>th:first-child{background:var(--surface-2);z-index:3}
+ body #content .view .tms-mobile-identity-table tr>td:first-child:not([colspan]){font-weight:600}
+}
+@media screen and (max-width:780px) {
+ /* One compact action row in CT, two balanced rows in Showroom. */
+ body #content #inventoryNavMount .daily-count-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:5px 0}
+ body #content #showroomNavMount .daily-count-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:5px 0}
+ body #content :is(#inventoryNavMount,#showroomNavMount) .daily-count-toolbar>.btn{min-width:0;width:100%;min-height:39px;padding:4px 5px;font-size:.68rem;line-height:1.22}
+ body #content :is(#inventoryNavMount,#showroomNavMount) .daily-count-toolbar>.inv-muted{grid-column:1/-1;margin:0}
+ body #content :is(#inventoryNavMount,#showroomNavMount) .daily-count-toolbar>.inv-muted:empty{display:none}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .table-wrap{overflow:visible;border-radius:8px}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) :is(.inv-table,.inv-table tbody){display:block;width:100%;min-width:0;max-width:100%}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px 6px;padding:7px 8px;border-bottom:1px solid var(--border)}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table tbody tr:last-child{border-bottom:0}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table tbody td{position:static!important;display:block;width:auto!important;min-width:0!important;max-width:100%!important;padding:0;border:0;box-shadow:none;background:transparent;font-size:.71rem;overflow-wrap:anywhere}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table tbody td:first-child{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 6px}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table tbody td:first-child>small{color:var(--text);margin-top:0}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table tbody td:first-child>small:empty{display:none}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table tbody td:nth-child(2)::before{content:'Código de barras · ';color:var(--muted);font-size:.66rem}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table tbody td:nth-child(3)::before{content:'Ubicación · ';color:var(--muted);font-size:.66rem}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table tbody td:nth-child(4)::before{content:'Físico / virtual · ';color:var(--muted);font-size:.66rem}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table tbody td:nth-child(5){text-align:right}
+ body #content #showroomCountMount:has(#showCountCatalogSearch) .inv-table tbody td[colspan]{grid-column:1/-1}
+ body #content #showroomMount .inv-source-compact{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px;padding:8px}
+ body #content #showroomMount .inv-source-compact :is(.inv-source-top,.inv-source-metrics){grid-column:1/-1;margin:0}
+ body #content #showroomMount .inv-source-compact .inv-source-metrics{gap:4px}
+ body #content #showroomMount .inv-source-compact .inv-source-top{justify-content:space-between}
+ body #content #showroomMount .inv-source-compact .inv-source-top h3{margin:0}
+ body #content #showroomMount .inv-source-compact .inv-source-details{margin:0;min-width:0}
+ body #content #showroomMount .inv-source-compact .inv-source-details summary{font-size:.69rem;line-height:1.25;padding:5px 0}
+ body #content #showroomMount .inv-source-compact .inv-actions{margin:0}
+ body #content #showroomMount .inv-source-compact .inv-actions .btn{width:100%;margin:0;min-height:36px;font-size:.69rem}
+ body #content #showroomMount .inv-source-compact dd{font-size:.73rem;overflow-wrap:anywhere}
+ body #content #showroomMount .inv-source-compact dt{font-size:.67rem}
+ body #content #calendario .dispatch-calendar-heading .view-title{font-size:1rem;line-height:1.25;margin:0}
+ body #content :is(#prioridades,#incidenciasDespacho,#packingMiami,#eur1) h2{font-size:1rem;line-height:1.25;margin:0 0 5px}
+ body #content :is(#prioridades,#incidenciasDespacho,#packingMiami) .card>p{font-size:.73rem;line-height:1.35;margin:5px 0}
+ body #content #packingMiami .packing-section-head{gap:5px;margin-bottom:6px}
+ body #content #packingMiami :is(.packing-upload-grid,.packing-pdf-documents,.packing-field-grid,.packing-metrics){gap:6px;margin-block:6px}
+ body #content #packingMiami :is(.packing-upload,.packing-pdf-documents article){padding:8px;gap:6px}
+ body #content #packingMiami .packing-metrics dd{font-size:1rem;overflow-wrap:anywhere}
+}
+@media screen and (max-width:780px){
+ body #content .dispatch-calendar-heading .view-title,
+ body #content #tmsMxPage .view-title{font-size:1rem!important;line-height:1.25;margin:0 0 4px}
+ body #content .view :is(.access-heading h2,.mx300-heading h2,.mx300-workspace h2){font-size:1rem;line-height:1.3;margin:0 0 4px}
+ body #content .view .access-eyebrow{display:none}
+ body #content .view :is(.access-heading,.access-section-head){gap:6px;margin:0 0 7px}
+ body #content .view :is(.access-heading p,.access-section-head p){font-size:.73rem;line-height:1.35;margin:4px 0}
+ body #content #auditoriaSistema h2{font-size:1rem;line-height:1.25;margin:0 0 5px}
+ body #content #fiscalXml .fiscal-card h3{font-size:.84rem;line-height:1.25;margin:0 0 6px}
+ body #content #fiscalXml .fiscal-card label{font-size:.75rem;line-height:1.3;gap:4px;margin-block:5px}
+ body #content #fiscalXml :is(.fiscal-grid,.fiscal-actions,.fiscal-template-inputs){gap:6px}
+ body #sapModuleDialog>header{padding:12px;gap:8px}
+ body #sapModuleDialog h2{font-size:1rem;line-height:1.25;margin:5px 0}
+ body #sapModuleDialog header p{font-size:.73rem;line-height:1.3}
+ body #sapModuleDialog .sap-dialog-content{padding:9px}
+ body #sapModuleDialog .sap-import-grid{gap:6px}
+ body #sapModuleDialog .sap-import-tile{padding:9px}
+ body #sapModuleDialog .sap-import-tile h2{font-size:.85rem}
+ body #sapModuleDialog .sap-import-tile header{margin-bottom:5px}
+}
+@media screen and (max-width:780px){
+ body #content #tmsMxPage .mx-bar{gap:5px;margin:0 0 7px}
+ body #content #tmsMxPage .mx-bar h2{font-size:1rem;line-height:1.25;margin:0}
+ body #content #tmsMxPage :is(.mx-panel,.mx-card){min-width:0;padding:8px}
+ body #content #tmsMxPage :is(.mx-toolbar,.mx-actions,.mx-grid){gap:6px}
+ body #content #tmsMxPage .mx-note{font-size:.73rem;line-height:1.35}
+}
