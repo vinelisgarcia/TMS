@@ -2,7 +2,7 @@
  * Solo AÑADE una pestaña a Inventarios. No modifica ni sustituye archivos, vistas o datos existentes:
  * - Lee CT/AD, permisos y tasa con TMSInventory.
  * - Comentarios y "Añadir al guiado" son los botones originales del TMS.
- * - El Excel de ubicaciones se lee en el navegador; no se guarda ni se envía.
+ * - El Excel original se lee en el navegador, sin enviarlo. Solo se conservan sus filas normalizadas localmente por cuenta.
  * Cargar después de inventory-comments.js. Para retirarlo basta con quitar su <script> y su <link>. */
 (function () {
   'use strict';
@@ -16,6 +16,8 @@
   let file = null, model = null, account = null, returning = '';
   const expanded = new Set(), limits = new Map();
   let activeFinding = "";
+  let storageEpoch=0, restoring=false, storageNotice="";
+  const STORAGE_DB="tms-inventory-map-locations-v1", STORAGE_STORE="lastByAccount";
   const categories = [
     {key:'double',title:'Un código con dos números en CT',label:'Dos números CT',help:'Caribetrans los trata como artículos separados.',extra:'Números de material CT'},
     {key:'mismatch',title:'Posible nombre distinto entre CT y AD',label:'Nombre CT / AD',help:'Las descripciones no comparten palabras: verificar antes de corregir.',extra:'Nombre en AD'},
@@ -61,11 +63,68 @@
     <div class="invmap-history-metrics" role="group" aria-label="Categoría de evolución">${categories.map(c=>`<button type="button" class="btn btn-sm ${historyMetric===c.key?'btn-primary':'btn-outline'}" data-invmap="historymetric" data-category="${c.key}" aria-pressed="${historyMetric===c.key}"><span>${c.label}</span><strong>${num(selected.counts[c.key])}</strong></button>`).join('')}</div>
     <div class="invmap-history-summary"><strong>${num(selected.counts[historyMetric])}</strong><span>${dayLabel(selected.day)} · ${delta===null?'Primer corte':delta===0?'Sin cambios':(delta>0?'+':'−')+num(Math.abs(delta))+' respecto al '+dayLabel(prev.day)}</span></div>
     <div class="invmap-chart" aria-label="Evolución por corte"><div class="invmap-chart-bars">${history.map(x=>`<button type="button" data-invmap="historyday" data-day="${x.day}" aria-pressed="${x.day===selected.day}" title="${dayLabel(x.day)}: ${num(x.counts[historyMetric])}" aria-label="${dayLabel(x.day)}: ${num(x.counts[historyMetric])}"><span>${num(x.counts[historyMetric])}</span><i style="--bar:${Math.max(2,x.counts[historyMetric]/max*100)}%"></i><small>${dateShort(x.day)}</small></button>`).join('')}</div></div>
-    <small class="inv-muted">No se guardan ubicaciones, materiales ni archivos. Los días sin carga no se rellenan.</small>`}</section>`;
+    <small class="inv-muted">La evolución conserva solo los totales por día. El último reporte de ubicaciones se conserva en este navegador y cuenta; los días sin carga no se rellenan.</small>`}</section>`;
   }
-  // El mapa solo conserva datos del Excel mientras el permiso y la cuenta siguen vigentes.
+  // Guardado local por cuenta: no almacena el archivo binario, credenciales ni datos de SAP/AD.
+  // Solo una transacción exitosa sustituye el último reporte; nunca se vacía antes de escribir.
+  function validStored(record, owner) {
+    return record && record.owner===owner && record.version===1 &&
+      typeof record.name==='string' && record.name.length>0 &&
+      typeof record.loadedAt==='string' && Number.isFinite(Date.parse(record.loadedAt)) &&
+      Array.isArray(record.rows) && record.rows.length>0 &&
+      record.rows.every(r=>r && typeof r.code==='string' && r.code.length>0 &&
+        ['location','material','description'].every(k=>typeof r[k]==='string') &&
+        Number.isFinite(r.quantity) && Number.isFinite(r.blocked) && r.blocked>=0);
+  }
+  function localReport(owner, record, epoch) {
+    return new Promise((resolve,reject)=>{
+      if (!owner || !window.indexedDB) { reject(Error('Almacenamiento local no disponible')); return; }
+      let opening, stopped=false;
+      try { opening=indexedDB.open(STORAGE_DB,1); } catch(error) {reject(error);return;}
+      opening.onupgradeneeded=()=>{const db=opening.result;if(!db.objectStoreNames.contains(STORAGE_STORE))db.createObjectStore(STORAGE_STORE,{keyPath:'owner'});};
+      opening.onerror=()=>{stopped=true;reject(opening.error||Error('No se pudo abrir el almacenamiento'));};
+      opening.onblocked=()=>{stopped=true;reject(Error('Almacenamiento ocupado'));};
+      opening.onsuccess=()=>{
+        const db=opening.result;
+        if(stopped){db.close();return;}
+        if (epoch!==storageEpoch || owner!==account || A()?.currentUser?.()?.id!==owner || !A()?.can('ver')) {db.close();reject(Error('La cuenta o el permiso cambió'));return;}
+        try {
+          const tx=db.transaction(STORAGE_STORE,record?'readwrite':'readonly'), store=tx.objectStore(STORAGE_STORE);
+          let output;
+          const request=record?store.put(record):store.get(owner);
+          request.onsuccess=()=>{output=record||request.result;};
+          tx.oncomplete=()=>{db.close();resolve(output);};
+          tx.onabort=tx.onerror=()=>{db.close();reject(tx.error||request.error||Error('No se pudo conservar el reporte'));};
+        } catch(error) {db.close();reject(error);}
+      };
+    });
+  }
+  async function restoreSaved() {
+    if (!permitted() || !account || restoring || ui.busy) return;
+    const owner=account, epoch=storageEpoch;
+    restoring=true; storageNotice=''; render();
+    try {
+      const saved=await localReport(owner,null,epoch);
+      if (!permitted() || epoch!==storageEpoch || owner!==account) return;
+      if (saved && !validStored(saved,owner)) throw Error('El reporte guardado no es válido');
+      if (saved && (!file || file.loadedAt!==saved.loadedAt)) {
+        // Volver a abrir no es una carga nueva: no registrar otro día en la evolución.
+        file={name:saved.name,rows:saved.rows,bad:[],loadedAt:saved.loadedAt,saved:true};
+        model=null;ui.zone='';ui.limit=40;limits.clear();activeFinding='';
+      }
+    } catch(error) {
+      if (!permitted() || epoch!==storageEpoch || owner!==account) return;
+      storageNotice='No se pudo recuperar el último reporte guardado. Puedes volver a seleccionarlo.';
+    }
+    if (!permitted()||epoch!==storageEpoch||owner!==account) return;
+    restoring=false;render();
+  }
+  const loadLabel=stamp=>new Intl.DateTimeFormat('es-DO',{timeZone:'America/Santo_Domingo',dateStyle:'short',timeStyle:'short'}).format(new Date(stamp));
+
+  // Retirar los datos de la memoria/DOM si el permiso o la cuenta cambian.
+  // El archivo local se recuperará solamente para su misma cuenta autorizada.
   function clearMap() {
-    file = null; model = null; returning = ''; expanded.clear(); limits.clear(); activeFinding=""; historyMetric='double'; historyDay=''; historyRange=14; historyNotice='';
+    storageEpoch++;restoring=false;storageNotice='';file = null; model = null; returning = ''; expanded.clear(); limits.clear(); activeFinding=""; historyMetric='double'; historyDay=''; historyRange=14; historyNotice='';
     Object.assign(ui, { open: false, view: 'mapa', zone: '', query: '', priority: '', commented: false, limit: 40, error: '', busy: false, guiding: false });
     host()?.classList.remove('invmap-open');
     document.getElementById('inventoryMapMount')?.replaceChildren();
@@ -103,7 +162,7 @@
       if (!r || r.every(c => c === null || c === '')) return;
       const code = String(r[cols.code] ?? '').trim(), quantity = r[cols.quantity], available = r[cols.available];
       if (!code && !String(r[cols.location] ?? '').trim()) return;
-      if (!code || typeof quantity !== 'number') { bad.push(at + i + 2); return; }
+      if (!code || typeof quantity !== 'number' || !Number.isFinite(quantity) || (typeof available==='number'&&!Number.isFinite(available))) { bad.push(at + i + 2); return; }
       rows.push({ location: String(r[cols.location] ?? '').trim(), code, material: String(r[cols.material] ?? '').trim(), description: String(r[cols.description] ?? '').trim(), quantity, blocked: Math.max(0, quantity - (typeof available === 'number' ? available : quantity)) });
     });
     if (!rows.length) throw Error('El reporte no tiene filas con código y cantidad.');
@@ -111,18 +170,31 @@
   }
 
   async function load(input) {
-    if (!permitted()) return;
-    const owner = account;
-    ui.error = ''; ui.busy = true; render();
+    if (!permitted() || ui.busy || restoring) return;
+    const owner = account, epoch=storageEpoch;
+    ui.error = ''; storageNotice=''; ui.busy = true; render();
     try {
       if (!A().can('ver')) throw Error('Tu perfil no puede consultar este inventario.');
       if (!/\.xlsx?$/i.test(input.name)) throw Error('Selecciona un Excel (.xlsx o .xls).');
       if (input.size > 30 * 1024 * 1024) throw Error('El archivo supera 30 MB.');
       const book = XLSX.read(await input.arrayBuffer(), { type: 'array' });
       const next = parse(XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, defval: null, raw: true }));
-      if (!permitted() || owner !== account) return;
-      file = { name: input.name, ...next }; model = build(); ui.zone = ''; ui.limit = 40; limits.clear(); activeFinding=''; rememberCounts();
-    } catch (error) { if (!permitted() || owner !== account) return; ui.error = error.message; }
+      if (!permitted() || epoch!==storageEpoch || owner!==account) return;
+      if (next.bad.length) throw Error('El reporte tiene '+num(next.bad.length)+' filas sin código o cantidad válida (filas '+next.bad.slice(0,10).join(', ')+'). Se conserva el último reporte válido.');
+      const candidate={owner,version:1,name:input.name,loadedAt:new Date().toISOString(),rows:next.rows};
+      if (!validStored(candidate,owner)) throw Error('El reporte no es válido. Se conserva el último reporte.');
+      let saved=true;
+      try {await localReport(owner,candidate,epoch);}
+      catch(error) {
+        if (!permitted() || epoch!==storageEpoch || owner!==account) return;
+        if (file) throw Error('No se pudo guardar el nuevo reporte en este navegador. Se conserva el anterior.');
+        saved=false;storageNotice='El reporte se muestra temporalmente porque no se pudo guardar en este navegador.';
+      }
+      if (!permitted() || epoch!==storageEpoch || owner!==account) return;
+      file = { name: candidate.name, rows:candidate.rows, bad:[], loadedAt:candidate.loadedAt, saved };
+      model = build(); ui.zone = ''; ui.limit = 40; limits.clear(); activeFinding=''; rememberCounts();
+    } catch (error) { if (!permitted() || epoch!==storageEpoch || owner!==account) return; ui.error = error.message; }
+    if (!permitted() || epoch!==storageEpoch || owner!==account) return;
     ui.busy = false; render();
   }
 
@@ -325,9 +397,9 @@
     if (!ui.open) { mount.replaceChildren(); return; }
     if (file && !model) model = build();
     const ct = A().getState().sources.ct, rate = A().getUsdRate?.();
-    const picker = `<label class="btn ${file ? 'btn-outline' : 'btn-primary'}" for="invmapFile">${ui.busy ? 'Leyendo…' : file ? 'Cambiar reporte' : 'Elegir reporte de Caribetrans'}</label><input id="invmapFile" type="file" accept=".xlsx,.xls" class="invmap-file">`;
-    mount.innerHTML = `<header class="inv-head"><div><h2>Mapa de inventario CT</h2>${file ? `<p class="inv-muted">${esc(file.name)}</p>` : ''}</div><div class="inv-actions">${N()?.summary(A().getState()) || ''}${file ? picker : ''}</div></header>${ui.error ? `<div class="inv-notice inv-error" role="alert">${esc(ui.error)}</div>` : ''}`
-      + (!file ? `<div class="inv-empty"><h3>Falta el reporte con ubicaciones</h3><p class="inv-muted">El corte guardado en el TMS no incluye la posición de cada artículo. Elige el Excel de existencias de Caribetrans; se lee en tu navegador y no reemplaza ningún dato.</p><p>${picker}</p></div>${historyRead().length?historyView():''}`
+    const picker = `<label class="btn ${file ? 'btn-outline' : 'btn-primary'}" for="invmapFile">${ui.busy ? 'Guardando…' : file ? 'Cambiar reporte' : 'Elegir reporte de Caribetrans'}</label><input id="invmapFile" type="file" accept=".xlsx,.xls" class="invmap-file" ${ui.busy||restoring?'disabled':''}>`;
+    mount.innerHTML = `<header class="inv-head"><div><h2>Mapa de inventario CT</h2>${file ? `<p class="inv-muted">${esc(file.name)} · ${file.saved?'Guardado':'Temporal'} ${loadLabel(file.loadedAt)} RD</p>` : ''}</div><div class="inv-actions">${N()?.summary(A().getState()) || ''}${file ? picker : ''}</div></header>${ui.error ? `<div class="inv-notice inv-error" role="alert">${esc(ui.error)}</div>` : ''}${storageNotice?`<div class="inv-notice" role="status">${esc(storageNotice)}</div>`:''}`
+      + (!file ? `<div class="inv-empty"><h3>${restoring?'Recuperando último reporte…':'Falta el reporte con ubicaciones'}</h3><p class="inv-muted">El último reporte válido se conserva en este navegador y cuenta. El Excel original no se envía ni reemplaza existencias.</p><p>${restoring?'':picker}</p></div>${historyRead().length?historyView():''}`
         : `${file.bad.length ? `<div class="inv-notice inv-error">${file.bad.length} filas sin código o cantidad quedaron fuera: ${file.bad.slice(0, 10).join(', ')}.</div>` : ''}${!model.adReady ? '<div class="inv-notice">Falta el reporte AD: no se puede calcular el valor.</div>' : ''}${ct && Math.abs(ct.totals.quantity - model.units) > .001 ? `<div class="inv-notice">Este Excel tiene ${num(model.units)} unidades y el corte CT cargado en el TMS (${esc(ct.asOf.split('-').reverse().join('/'))}) tiene ${num(ct.totals.quantity)}. Son extracciones distintas.</div>` : ''}
         <div class="inv-grid"><div class="inv-kpi"><span>Valor a costo AD</span><strong>RD$${num(model.value)}</strong>${rate ? `<small>USD ${num(model.value / rate)}</small>` : ''}</div><div class="inv-kpi"><span>Unidades</span><strong>${num(model.units)}</strong>${model.offUnits ? `<small>${num(model.offUnits)} fuera del mapa, sin posición de rack</small>` : ''}</div><div class="inv-kpi"><span>Artículos</span><strong>${num(model.items.size)}</strong></div><div class="inv-kpi"><span>Artículos sin valoración</span><strong>${num(model.noCost)}</strong><small>${num(model.noCostUnits)} unidades</small></div></div>
         <div class="count-tabs" role="group" aria-label="Vistas del mapa">${[['mapa', 'Mapa de calor'], ['consolidar', 'Consolidar'], ['codigos', 'Códigos y nombres']].map(([k, l]) => `<button data-invmap="view" data-view="${k}" class="${ui.view === k ? 'active' : ''}" aria-pressed="${ui.view === k}">${l}</button>`).join('')}</div>${{ mapa: ()=>mapView()+historyView(), consolidar: consolidateView, codigos: codesView }[ui.view]()}`);
@@ -376,7 +448,7 @@
     if (act==='expandall') { if(categories.every(c=>expanded.has(c.key))) expanded.clear(); else categories.forEach(c=>expanded.add(c.key)); }
     if (act==='historymetric') historyMetric=b.dataset.category;
     if (act==='historyday') historyDay=b.dataset.day;
-    if (act === 'open') { ui.open = true; returning = ''; }
+    if (act === 'open') { ui.open = true; returning = ''; restoreSaved(); }
     if (act === 'view') { ui.view = b.dataset.view; ui.limit = 40; }
     if (act === 'metric') ui.metric = b.dataset.metric;
     if (act === 'more') ui.limit += 40;
