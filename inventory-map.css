@@ -19,3 +19,81 @@
 .invmap-check input{width:20px;height:20px}
 .invmap-pair{padding:6px 0}
 
+
+/* Refinamiento del complemento: categorías ligeras, vistas compactas y evolución local. */
+#inventoryMapMount .invmap-category{padding:10px 12px;margin-bottom:8px}
+.invmap-category-head{display:flex;align-items:center;gap:10px;min-width:0}
+.invmap-category-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:9px;text-align:left;background:none;border:0;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:4px 0}
+.invmap-category-toggle>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.invmap-category-toggle small{display:block;font-size:10px;font-weight:400;color:var(--muted)}
+.invmap-category-toggle>strong{font-variant-numeric:tabular-nums;font-size:18px;min-width:2ch;text-align:right;color:var(--primary)}
+.invmap-chevron{width:22px;height:22px;flex:none;display:grid;place-items:center;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);font-size:16px;line-height:1}
+.invmap-export{display:flex;gap:5px;flex:none}
+.invmap-export .btn{min-height:30px;padding:5px 9px;font-size:11px}
+.invmap-export button:disabled{opacity:.45;cursor:not-allowed}
+.invmap-category-body{padding-top:8px;margin-top:8px;border-top:1px solid var(--border)}
+.invmap-category-body p{font-size:12px;margin:0 0 8px}
+.invmap-code-toolbar{padding:10px 12px!important;margin-bottom:10px!important}
+.invmap-consolidate-list{border-top:1px solid var(--border)}
+.invmap-consolidate-row{min-width:0;display:grid;grid-template-columns:minmax(155px,1.7fr) minmax(140px,1.25fr) minmax(106px,1fr) minmax(105px,1fr) auto;gap:9px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--border);font-size:12px}
+.invmap-consolidate-row>div,.invmap-consolidate-row>details{min-width:0}
+.invmap-consolidate-row small{display:block;color:var(--muted);font-size:11px;line-height:1.25;overflow-wrap:anywhere}
+.invmap-row-identity strong,.invmap-row-destination strong{overflow-wrap:anywhere}
+.invmap-row-identity .inv-pill{display:inline-flex;margin-top:3px}
+.invmap-row-figures{display:grid;grid-template-columns:1.2fr .8fr;gap:7px}
+.invmap-row-figures strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.invmap-locations summary{cursor:pointer;font-weight:600;white-space:normal;color:var(--text)}
+.invmap-locations summary small{display:inline}
+.invmap-locations>div{display:grid;gap:3px;padding:5px 0;overflow-wrap:anywhere}
+.invmap-locations b{font-size:10px;color:var(--muted)}
+.invmap-row-action .btn{font-size:11px;padding:5px 8px;white-space:normal}
+.invmap-history{margin-top:12px;padding:12px!important}
+.invmap-history-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.invmap-history-head small{display:block;color:var(--muted);font-size:11px}
+.invmap-history-head select{max-width:125px;font-size:12px}
+.invmap-history-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:12px 0}
+.invmap-history-metrics button{display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;font-size:11px;padding:6px 8px;white-space:normal;text-align:left}
+.invmap-history-metrics button span{min-width:0;overflow-wrap:anywhere}
+.invmap-history-metrics strong{font-size:14px;font-variant-numeric:tabular-nums}
+.invmap-history-summary{display:flex;align-items:baseline;gap:10px;margin:6px 0}
+.invmap-history-summary>strong{font-size:24px;font-variant-numeric:tabular-nums}
+.invmap-history-summary>span{color:var(--muted);font-size:12px}
+.invmap-chart{overflow-x:auto;max-width:100%;padding:3px 0 6px}
+.invmap-chart-bars{display:flex;align-items:stretch;gap:5px;min-height:108px;border-bottom:1px solid var(--border)}
+.invmap-chart-bars button{flex:1 0 38px;max-width:74px;min-width:38px;display:grid;grid-template-rows:auto 74px auto;align-items:end;justify-items:center;gap:3px;border:0;background:none;padding:3px;color:var(--muted);font:inherit;font-size:10px;cursor:pointer;border-radius:5px}
+.invmap-chart-bars button i{width:100%;height:var(--bar);min-height:2px;background:color-mix(in srgb,var(--primary) 50%,var(--surface-2));border-radius:4px 4px 0 0}
+.invmap-chart-bars button[aria-pressed=true]{color:var(--text);font-weight:700;background:var(--surface-2)}
+.invmap-chart-bars button[aria-pressed=true] i{background:var(--primary)}
+.invmap-chart-bars button small{font-size:10px}
+@media(max-width:780px){
+ .invmap-category-head{gap:6px}.invmap-category-toggle{gap:5px;font-size:12px}.invmap-category-toggle>strong{font-size:16px}
+ .invmap-export{gap:3px}.invmap-export .btn{font-size:10px;padding:5px 6px}
+ #inventoryMapMount .invmap-category{padding:8px}
+ .invmap-consolidate-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 9px;padding:8px 1px;font-size:11px}
+ .invmap-row-identity{grid-column:1/-1;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px}
+ .invmap-row-identity small{display:inline}.invmap-row-identity .inv-pill{margin-top:0;margin-left:auto}
+ .invmap-row-figures{grid-column:1}.invmap-row-destination{grid-column:2}
+ .invmap-row-action{text-align:right}.invmap-locations{grid-column:1}
+ .invmap-history-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .invmap-history-head select{max-width:92px}
+ .invmap-history-summary>strong{font-size:20px}
+ .invmap-history-summary>span{font-size:11px}
+ .invmap-history-metrics button{padding:5px 6px}
+}
+@media(max-width:780px){
+ #inventoryMapMount .inv-kpi{padding:8px!important;min-height:55px}
+ #inventoryMapMount .inv-kpi strong{font-size:15px}
+ #inventoryMapMount .inv-grid{gap:6px;margin-bottom:9px}
+ #inventoryMapMount .invmap-code-toolbar .inv-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+ #inventoryMapMount .invmap-code-toolbar #invmapSearch{grid-column:1/-1;min-height:36px}
+ #inventoryMapMount .invmap-code-toolbar .invmap-check{font-size:11px;white-space:nowrap;gap:5px}
+ #inventoryMapMount .invmap-code-toolbar [data-invmap=expandall]{font-size:11px;min-height:34px;padding:5px 8px}
+}
+#inventoryMapMount .invmap-locations summary{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px}
+#inventoryMapMount .invmap-locations summary::after{margin-left:auto}
+@media(max-width:780px){
+ #inventoryMapMount .invmap-history-head select{width:107px;max-width:107px;padding:5px;font-size:12px;flex:none}
+ #inventoryMapMount .inv-toolbar{margin:6px 0}
+ #inventoryMapMount .inv-kpi span{margin-bottom:4px}
+ #inventoryMapMount .inv-kpi small{margin-top:3px}
+}

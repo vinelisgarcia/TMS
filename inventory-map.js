@@ -14,9 +14,57 @@
   const plain = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const ui = { open: false, view: 'mapa', metric: 'valor', zone: '', query: '', priority: '', commented: false, limit: 40, error: '', busy: false, guiding: false };
   let file = null, model = null, account = null, returning = '';
+  const expanded = new Set(), limits = new Map();
+  const categories = [
+    {key:'double',title:'Un código con dos números en CT',label:'Dos números CT',help:'Caribetrans los trata como artículos separados.',extra:'Números de material CT'},
+    {key:'mismatch',title:'Posible nombre distinto entre CT y AD',label:'Nombre CT / AD',help:'Las descripciones no comparten palabras: verificar antes de corregir.',extra:'Nombre en AD'},
+    {key:'unnamed',title:'Sin nombre en CT',label:'Sin nombre',help:'CT muestra el código en lugar de la descripción; se usa el nombre de AD si existe.'},
+    {key:'texts',title:'Un código con dos descripciones en CT',label:'Dos descripciones',help:'Revisar cuál descripción corresponde.',extra:'Descripciones en CT'},
+    {key:'same',title:'Mismo nombre con códigos distintos',label:'Mismo nombre',help:'No unificar sin revisar medidas, colores y referencias.',extra:'Grupo'}
+  ];
+  let historyMetric = 'double', historyDay = '', historyRange = 14, historyNotice = '';
+  const historyKey = () => account ? 'tms-invmap-counts-v1:' + account : null;
+  const todayRD = () => new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santo_Domingo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>p.type!=='literal').reduce((a,p)=>(a[p.type]=p.value,a),{}); 
+  function dayKey() { const d=todayRD(); return d.year+'-'+d.month+'-'+d.day; }
+  const dayLabel = d => d ? d.split('-').reverse().join('/') : '—';
+  const dateShort = d => d.slice(8)+'/'+d.slice(5,7);
+  function historyRead() {
+    try {
+      const key=historyKey(); if (!key) return [];
+      const value=JSON.parse(localStorage.getItem(key)||'[]');
+      if (!Array.isArray(value)) return [];
+      return value.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x?.day) && categories.every(c=>Number.isSafeInteger(x.counts?.[c.key])&&x.counts[c.key]>=0)).sort((a,b)=>a.day.localeCompare(b.day)).slice(-400);
+    } catch (_) { return []; }
+  }
+  function rememberCounts() {
+    if (!permitted() || !file || !model) return;
+    if (file.bad.length || !model.adReady) { historyNotice='Corte incompleto: no se registra en la evolución.'; return; }
+    try {
+      const key=historyKey(); if (!key) throw Error('Cuenta no disponible');
+      const day=dayKey(), counts=Object.fromEntries(categories.map(c=>[c.key,model.issues[c.key].length]));
+      const history=historyRead().filter(x=>x.day!==day);
+      history.push({day,counts});
+      localStorage.setItem(key,JSON.stringify(history.sort((a,b)=>a.day.localeCompare(b.day)).slice(-400)));
+      historyDay=day; historyNotice='';
+    } catch (_) { historyNotice='No se pudo guardar la evolución en este navegador.'; }
+  }
+  function historyView() {
+    const all=historyRead(), history=all.slice(-historyRange);
+    const selected=history.find(x=>x.day===historyDay)||history.at(-1);
+    const prev=selected ? all[all.findIndex(x=>x.day===selected.day)-1] : null;
+    const max=Math.max(1,...history.map(x=>x.counts[historyMetric]));
+    const delta=prev ? selected.counts[historyMetric]-prev.counts[historyMetric] : null;
+    return `<section class="card invmap-history"><div class="invmap-history-head"><div><div class="card-title">Evolución de hallazgos</div><small>Última carga válida de cada día · hora RD · solo este navegador y cuenta</small></div><select id="invmapHistoryRange" aria-label="Cortes visibles"><option value="14" ${historyRange===14?'selected':''}>14 cortes</option><option value="30" ${historyRange===30?'selected':''}>30 cortes</option><option value="90" ${historyRange===90?'selected':''}>90 cortes</option></select></div>
+    ${historyNotice?`<p class="inv-muted" role="status">${esc(historyNotice)}</p>`:''}
+    ${!selected?'<p class="inv-muted">Los resultados empezarán a registrarse al cargar un reporte válido con el corte AD disponible.</p>':`
+    <div class="invmap-history-metrics" role="group" aria-label="Categoría de evolución">${categories.map(c=>`<button type="button" class="btn btn-sm ${historyMetric===c.key?'btn-primary':'btn-outline'}" data-invmap="historymetric" data-category="${c.key}" aria-pressed="${historyMetric===c.key}"><span>${c.label}</span><strong>${num(selected.counts[c.key])}</strong></button>`).join('')}</div>
+    <div class="invmap-history-summary"><strong>${num(selected.counts[historyMetric])}</strong><span>${dayLabel(selected.day)} · ${delta===null?'Primer corte':delta===0?'Sin cambios':(delta>0?'+':'−')+num(Math.abs(delta))+' respecto al '+dayLabel(prev.day)}</span></div>
+    <div class="invmap-chart" aria-label="Evolución por corte"><div class="invmap-chart-bars">${history.map(x=>`<button type="button" data-invmap="historyday" data-day="${x.day}" aria-pressed="${x.day===selected.day}" title="${dayLabel(x.day)}: ${num(x.counts[historyMetric])}" aria-label="${dayLabel(x.day)}: ${num(x.counts[historyMetric])}"><span>${num(x.counts[historyMetric])}</span><i style="--bar:${Math.max(2,x.counts[historyMetric]/max*100)}%"></i><small>${dateShort(x.day)}</small></button>`).join('')}</div></div>
+    <small class="inv-muted">No se guardan ubicaciones, materiales ni archivos. Los días sin carga no se rellenan.</small>`}</section>`;
+  }
   // El mapa solo conserva datos del Excel mientras el permiso y la cuenta siguen vigentes.
   function clearMap() {
-    file = null; model = null; returning = '';
+    file = null; model = null; returning = ''; expanded.clear(); limits.clear(); historyMetric='double'; historyDay=''; historyRange=14; historyNotice='';
     Object.assign(ui, { open: false, view: 'mapa', zone: '', query: '', priority: '', commented: false, limit: 40, error: '', busy: false, guiding: false });
     host()?.classList.remove('invmap-open');
     document.getElementById('inventoryMapMount')?.replaceChildren();
@@ -72,7 +120,7 @@
       const book = XLSX.read(await input.arrayBuffer(), { type: 'array' });
       const next = parse(XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, defval: null, raw: true }));
       if (!permitted() || owner !== account) return;
-      file = { name: input.name, ...next }; model = null; ui.zone = ''; ui.limit = 40;
+      file = { name: input.name, ...next }; model = build(); ui.zone = ''; ui.limit = 40; limits.clear(); rememberCounts();
     } catch (error) { if (!permitted() || owner !== account) return; ui.error = error.message; }
     ui.busy = false; render();
   }
@@ -166,30 +214,97 @@
 
   function consolidateRows() {
     const index = N()?.index(A().getState()) || {}, rows = model.multi.filter(m => (!ui.priority || m.priority === ui.priority) && match(m.item, index));
-    return table(['Artículo y comentarios', 'Prioridad', 'Valor', 'Unidades', 'Destino propuesto', 'Dónde está', 'Conteo'], rows.slice(0, ui.limit).map(m => `<tr><td>${article(m.item)}</td><td><span class="inv-pill">${m.priority}</span></td><td class="inv-number">${m.item.cost === null ? 'Sin valoración' : 'RD$' + num(m.value)}</td><td class="inv-number">${num(m.units)}${m.item.blocked ? `<small>${num(m.item.blocked)} no disponibles</small>` : ''}</td><td><strong>${esc(m.spots[0][0])}</strong><small>Confirmar espacio</small></td><td>${m.spots.map(([p, q]) => `${esc(p)} · ${num(q)}${m.left.includes(p) ? ' <span class="inv-pill">Remanente</span>' : ''}`).join('<br>')}</td><td>${guide(m.item.code)}</td></tr>`), 'No hay artículos con estos filtros.') + more(rows.length);
+    return `<div class="invmap-consolidate-list">${rows.slice(0,ui.limit).map(m=>`<article class="invmap-consolidate-row"><div class="invmap-row-identity">${article(m.item)}<span class="inv-pill">${m.priority}</span></div><div class="invmap-row-figures"><span><small>Valor</small><strong>${m.item.cost===null?'Sin valoración':'RD$'+num(m.value)}</strong></span><span><small>Unidades</small><strong>${num(m.units)}</strong>${m.item.blocked?`<small>${num(m.item.blocked)} no disponibles</small>`:''}</span></div><div class="invmap-row-destination"><small>Destino propuesto</small><strong>${esc(m.spots[0][0])}</strong><small>Confirmar espacio y disponibilidad</small></div><details class="invmap-locations"><summary>${m.spots.length} ubicaciones <small>· ${m.left.length} remanentes</small></summary><div>${m.spots.map(([p,q])=>`<span>${esc(p)} · ${num(q)}${m.left.includes(p)?' <b>Remanente</b>':''}</span>`).join('')}</div></details><div class="invmap-row-action">${guide(m.item.code)}</div></article>`).join('')||'<p class="inv-muted">No hay artículos con estos filtros.</p>'}</div>`+more(rows.length);
   }
 
   function consolidateView() {
     const c = p => model.multi.filter(m => m.priority === p).length;
-    return `<div class="inv-grid"><div class="inv-kpi"><span>Artículos en varias posiciones</span><strong>${num(model.multi.length)}</strong></div><div class="inv-kpi"><span>Prioridad alta</span><strong>${num(c('Alta'))}</strong><small>Mucho valor y muchas unidades</small></div><div class="inv-kpi"><span>Remanentes por mover</span><strong>${num(model.moves)}</strong></div><div class="inv-kpi"><span>Posiciones que podrían liberarse</span><strong>${num(model.free)}</strong><small>Si hay espacio en el destino</small></div></div>
+    return `<div class="inv-grid"><div class="inv-kpi"><span>Artículos en varias posiciones</span><strong>${num(model.multi.length)}</strong></div><div class="inv-kpi"><span>Prioridad alta</span><strong>${num(c('Alta'))}</strong><small>Mucho valor y muchas unidades</small></div><div class="inv-kpi"><span>Remanentes por mover</span><strong>${num(model.moves)}</strong></div><div class="inv-kpi"><span>Posiciones que podrían liberarse</span><strong>${num(model.free)}</strong><small>Confirmar espacio y disponibilidad</small></div></div>
       <section class="card"><div class="card-title">Artículos para consolidar</div><div class="inv-toolbar">${searchBox()}<select id="invmapPriority" aria-label="Prioridad"><option value="">Todas las prioridades</option>${['Alta', 'Media', 'Baja'].map(p => `<option ${ui.priority === p ? 'selected' : ''}>${p}</option>`).join('')}</select>${commentBox()}</div><div id="invmapRows">${consolidateRows()}</div></section>
-      <details class="card inv-method"><summary>Cómo se calcula</summary><p>Alta: el artículo está en el 25% superior por valor (desde RD$${num(model.tv)}) y por unidades (desde ${num(model.tu)}). Media: solo en uno de los dos. Remanente: posición con 25% o menos de la posición principal. Destino: la posición con más unidades; el reporte no indica el espacio libre.</p></details>`;
+      <details class="card inv-method"><summary>Cómo se calcula</summary><p>Alta: el artículo está en el 25% superior por valor (desde RD$${num(model.tv)}) y por unidades (desde ${num(model.tu)}). Media: solo en uno de los dos. Remanente: posición con 25% o menos de la posición principal. Destino: la posición con más unidades; el reporte no indica el espacio libre. La cifra de posiciones es una oportunidad geométrica, no una autorización de movimiento.</p></details>`;
   }
   const searchBox = () => `<input id="invmapSearch" type="search" placeholder="Buscar código o descripción" aria-label="Buscar código o descripción" value="${esc(ui.query)}">`;
   const commentBox = () => `<label class="invmap-check"><input id="invmapCommented" type="checkbox" ${ui.commented ? 'checked' : ''}> Solo con comentarios</label>`;
 
-  function codeRows() {
-    const index = N()?.index(A().getState()) || {}, q = model.issues, f = list => list.filter(i => match(i, index));
-    const block = (title, help, list, heads, row) => { const rows = f(list); return `<details class="card inv-method" open><summary>${title} · ${rows.length}</summary><p>${help}</p>${table(heads, rows.slice(0, ui.limit).map(row), 'Ninguno con estos filtros.')}${more(rows.length)}</details>`; };
-    const cells = i => `<td class="inv-number">${dop(i)}</td><td class="inv-number">${num(i.units)}</td>`;
-    const same = q.same.filter(g => g.some(i => match(i, index)));
-    return block('Un código con dos números en CT', 'Caribetrans los trata como artículos separados.', q.double, ['Artículo y comentarios', 'Números de material CT', 'Valor', 'Unidades'], i => `<tr><td>${article(i)}</td><td>${[...i.materials].map(([m, u]) => `${esc(m)} · ${num(u)} uds`).join('<br>')}</td>${cells(i)}</tr>`)
-      + block('Posible nombre distinto entre CT y AD', 'Las descripciones no comparten palabras. Puede ser solo otra forma de escribirlo: verificar el artículo antes de corregir.', q.mismatch, ['Artículo y comentarios', 'Nombre en AD', 'Valor', 'Unidades'], i => `<tr><td>${article(i)}</td><td>${esc(i.adName)}</td>${cells(i)}</tr>`)
-      + block('Sin nombre en CT', 'CT muestra el código en lugar de la descripción. Aquí se ve el nombre de AD, si existe.', q.unnamed, ['Artículo y comentarios', 'Valor', 'Unidades'], i => `<tr><td>${article(i)}</td>${cells(i)}</tr>`)
-      + block('Un código con dos descripciones en CT', 'Dejar una sola.', q.texts, ['Artículo y comentarios', 'Descripciones en CT', 'Valor', 'Unidades'], i => `<tr><td>${article(i)}</td><td>${[...i.texts].map(esc).join('<br>')}</td>${cells(i)}</tr>`)
-      + `<details class="card inv-method" open><summary>Mismo nombre con códigos distintos · ${same.length}</summary><p>No unificar sin revisar: CT corta los nombres a 40 caracteres y la mayoría puede ser otra medida o color.</p>${table(['Nombre', 'Códigos y comentarios'], same.map(g => `<tr><td>${esc(g[0].name)}</td><td>${g.map(i => `<div class="invmap-pair">${article(i)}<small>${num(i.units)} uds · ${dop(i)}</small></div>`).join('')}</td></tr>`), 'Ninguno con estos filtros.')}</details>`;
+  function categoryData(key,index=N()?.index(A().getState())||{}) {
+    const category=categories.find(c=>c.key===key);
+    if (!category || !model) return null;
+    const list=model.issues[key], filtered=key==='same'?list.filter(g=>g.some(i=>match(i,index))):list.filter(i=>match(i,index));
+    // For a matching same-name group include every member, not just the matched item.
+    const extra=i=>key==='double'?[...i.materials].map(([m,u])=>m+' · '+num(u)+' uds').join(' | '):key==='mismatch'?i.adName:key==='texts'?[...i.texts].join(' | '):'';
+    const heads=['Código Álvarez','Descripción',...(category.extra?[category.extra]:[]),'Unidades CT','Valor DOP'];
+    const line=(i,group)=>[i.code,i.name,...(category.extra?[group??extra(i)]:[]),i.units,i.cost===null?'Sin valoración':Math.round(i.value*100)/100];
+    const data=key==='same'?filtered.flatMap((g,j)=>g.map(i=>line(i,(j+1)+' · '+g[0].name))):filtered.map(i=>line(i));
+    return {category,list,filtered,extra,heads,data};
   }
-  const codesView = () => `<section class="card"><div class="inv-toolbar">${searchBox()}${commentBox()}</div></section><div id="invmapRows">${codeRows()}</div>`;
+  function categoryDetails(key,d) {
+    const count=d.filtered.length,limit=limits.get(key)||40;
+    const rows=key==='same'?d.filtered.slice(0,limit).map(g=>`<tr><td>${esc(g[0].name)}</td><td>${g.map(i=>`<div class="invmap-pair">${article(i)}<small>${num(i.units)} uds · ${dop(i)}</small></div>`).join('')}</td></tr>`):d.filtered.slice(0,limit).map(i=>`<tr><td>${article(i)}</td>${d.category.extra?`<td>${esc(d.extra(i))}</td>`:''}<td class="inv-number">${dop(i)}</td><td class="inv-number">${num(i.units)}</td></tr>`);
+    const heads=key==='same'?['Nombre','Códigos y comentarios']:['Artículo y comentarios',...(d.category.extra?[d.category.extra]:[]),'Valor','Unidades'];
+    return `<div class="invmap-category-body"><p class="inv-muted">${d.category.help}</p>${table(heads,rows,'Ninguno con estos filtros.')}<div class="inv-pagination"><span>${num(Math.min(count,limit))} de ${num(count)} ${key==='same'?'grupos':'referencias'}</span>${count>limit?`<button class="btn btn-outline btn-sm" data-invmap="categorymore" data-category="${key}">Mostrar más</button>`:''}</div></div>`;
+  }
+  function codeRows() {
+    const index=N()?.index(A().getState())||{};
+    return categories.map(c=>{
+      const d=categoryData(c.key,index), open=expanded.has(c.key), count=d.filtered.length;
+      return `<section class="card invmap-category"><div class="invmap-category-head"><button type="button" class="invmap-category-toggle" data-invmap="category" data-category="${c.key}" aria-expanded="${open}"><span class="invmap-chevron">${open?'−':'+'}</span><span>${c.title}<small>${ui.query||ui.commented?num(count)+' de '+num(d.list.length):c.key==='same'?'Grupos':'Referencias'}</small></span><strong>${num(count)}</strong></button><div class="invmap-export" role="group" aria-label="Exportar ${esc(c.title)}"><button class="btn btn-outline btn-sm" data-invmap="excel" data-category="${c.key}" title="Exportar Excel con los filtros actuales" ${count?'':'disabled'}>Excel</button><button class="btn btn-outline btn-sm" data-invmap="pdf" data-category="${c.key}" title="Exportar PDF ejecutivo con los filtros actuales" ${count?'':'disabled'}>PDF</button></div></div>${open?categoryDetails(c.key,d):''}</section>`;
+    }).join('');
+  }
+  const codesView = () => `<section class="card invmap-code-toolbar"><div class="inv-toolbar">${searchBox()}${commentBox()}<button class="btn btn-outline btn-sm" data-invmap="expandall">${categories.every(c=>expanded.has(c.key))?'Contraer todo':'Expandir todo'}</button></div></section><div id="invmapRows">${codeRows()}</div>${historyView()}`;
+
+  function exportData(key) {
+    if (!permitted() || !file || !model) return null;
+    const d=categoryData(key); if (!d?.data.length) return null;
+    const sources=A().getState().sources;
+    const info=[['Logística Álvarez','Inventario CT / AD'],['Hallazgo',d.category.title],['Fecha de consulta (RD)',dayLabel(dayKey())],['Excel de ubicaciones',file.name],['Corte CT TMS',sources.ct?.asOf||'Sin corte'],['Corte AD',sources.ad?.asOf||'Sin corte'],['Filtro',ui.query||'Todos'],['Solo con comentarios',ui.commented?'Sí':'No'],[key==='same'?'Grupos':'Referencias',d.filtered.length],['Filas de detalle',d.data.length],['Nota','Resultados para revisión; no implican ajustes de stock. Valores a costo AD.']];
+    return {...d,info,filename:'Logistica Alvarez - '+d.category.label.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9 ]/g,'-')+' - '+dayKey()};
+  }
+  function exportExcel(key) {
+    const d=exportData(key); if (!d) return;
+    const wb=XLSX.utils.book_new(), summary=XLSX.utils.aoa_to_sheet(d.info), ws=XLSX.utils.aoa_to_sheet([d.heads,...d.data]);
+    summary['!cols']=[{wch:26},{wch:85}]; ws['!cols']=d.heads.map((h,i)=>({wch:i===0?18:i===1?48:h==='Unidades CT'||h==='Valor DOP'?18:54}));
+    ws['!autofilter']={ref:ws['!ref']}; XLSX.utils.book_append_sheet(wb,summary,'Resumen'); XLSX.utils.book_append_sheet(wb,ws,'Hallazgos'); XLSX.writeFile(wb,d.filename+'.xlsx');
+  }
+  async function exportPdf(key) {
+    const d=exportData(key); if (!d) return;
+    const owner=account;
+    try {
+      if (typeof html2pdf!=='function') throw Error('El generador de PDF aún no está disponible. Inténtalo nuevamente.');
+      // Reutilizar jsPDF incluido en html2pdf; dibujar texto vectorial, no una captura gigante.
+      const blank=document.createElement('canvas');blank.width=100;blank.height=1;blank.getContext('2d').fillStyle='#ffffff';blank.getContext('2d').fillRect(0,0,100,1);
+      const pdf=await html2pdf().set({margin:0,jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}}).from(blank,'canvas').toPdf().get('pdf');
+      if (!permitted()||account!==owner) return;
+      const W=297,x=12,bottom=194,cols=d.category.extra?[31,75,91,26,50]:[38,145,35,55],total=cols.reduce((a,b)=>a+b,0);
+      let y=0;
+      const clean=v=>String(v??'').replace(/[\u0000-\u001f]/g,' ');
+      function header() {
+        pdf.setFillColor(30,53,65);pdf.rect(0,0,W,32,'F');
+        pdf.setTextColor(255,255,255);pdf.setFont('helvetica','bold');pdf.setFontSize(17);pdf.text('LOGÍSTICA ÁLVAREZ',x,12);
+        pdf.setFontSize(10);pdf.setFont('helvetica','normal');pdf.text('Inventario CT / AD  |  Reporte ejecutivo de hallazgos',x,20);
+        pdf.text('Consulta '+dayLabel(dayKey())+'  ·  AD '+(d.info[5][1]||'—'),W-x,20,{align:'right'});
+        pdf.setTextColor(29,47,59);pdf.setFont('helvetica','bold');pdf.setFontSize(15);pdf.text(d.category.title,x,42);
+        pdf.setFontSize(10);pdf.text(num(d.filtered.length)+(key==='same'?' grupos':' referencias')+'  ·  '+num(d.data.length)+' filas',x,49);
+        pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.text(pdf.splitTextToSize('Ubicaciones: '+d.info[3][1]+'  |  CT TMS: '+d.info[4][1]+'  |  Filtro: '+d.info[6][1]+'  |  Solo con comentarios: '+d.info[7][1],total),x,55);
+        y=65;pdf.setFillColor(225,234,238);pdf.rect(x,y,total,9,'F');pdf.setTextColor(29,47,59);pdf.setFont('helvetica','bold');pdf.setFontSize(8);
+        let cx=x;d.heads.forEach((h,i)=>{pdf.text(h,cx+2,y+6);cx+=cols[i]});y+=9;
+      }
+      header();
+      for (let i=0;i<d.data.length;i++) {
+        pdf.setFont('helvetica','normal');pdf.setFontSize(8);
+        const lines=d.data[i].map((v,j)=>pdf.splitTextToSize(clean(j===d.heads.length-1&&typeof v==='number'?'RD$ '+new Intl.NumberFormat('es-DO',{maximumFractionDigits:2}).format(v):v),cols[j]-4));
+        const max=Math.max(...lines.map(l=>l.length));let offset=0;
+        // Split oversized descriptions over pages instead of truncating or overlapping rows.
+        do {
+          let capacity=Math.floor((bottom-y-4)/4);if(capacity<1){pdf.addPage();header();capacity=Math.floor((bottom-y-4)/4);}
+          const n=Math.min(max-offset,capacity),h=Math.max(8,n*4+4);if(i%2===0){pdf.setFillColor(245,248,249);pdf.rect(x,y,total,h,'F');}
+          let cx=x;pdf.setTextColor(29,47,59);pdf.setFont('helvetica','normal');pdf.setFontSize(8);
+          lines.forEach((l,j)=>{const part=l.slice(offset,offset+n);if(part.length)pdf.text(part,cx+2,y+4);cx+=cols[j]});y+=h;offset+=n;
+        } while(offset<max);
+      }
+      for(let i=1;i<=pdf.getNumberOfPages();i++){pdf.setPage(i);pdf.setDrawColor(210,220,225);pdf.line(x,198,W-x,198);pdf.setFont('helvetica','normal');pdf.setFontSize(8);pdf.setTextColor(95,111,122);pdf.text('Revisión operativa · No implica ajuste de inventario · Valor a costo AD',x,203);pdf.text(i+' / '+pdf.getNumberOfPages(),W-x,203,{align:'right'});}
+      if (permitted()&&account===owner) pdf.save(d.filename+'.pdf');
+    } catch(error) { if(permitted()&&account===owner){ui.error='No se pudo generar el PDF: '+error.message;render();} }
+  }
 
   function render() {
     const parent = host(); if (!parent || !permitted()) return;
@@ -201,10 +316,10 @@
     const ct = A().getState().sources.ct, rate = A().getUsdRate?.();
     const picker = `<label class="btn ${file ? 'btn-outline' : 'btn-primary'}" for="invmapFile">${ui.busy ? 'Leyendo…' : file ? 'Cambiar reporte' : 'Elegir reporte de Caribetrans'}</label><input id="invmapFile" type="file" accept=".xlsx,.xls" class="invmap-file">`;
     mount.innerHTML = `<header class="inv-head"><div><h2>Mapa de inventario CT</h2>${file ? `<p class="inv-muted">${esc(file.name)}</p>` : ''}</div><div class="inv-actions">${N()?.summary(A().getState()) || ''}${file ? picker : ''}</div></header>${ui.error ? `<div class="inv-notice inv-error" role="alert">${esc(ui.error)}</div>` : ''}`
-      + (!file ? `<div class="inv-empty"><h3>Falta el reporte con ubicaciones</h3><p class="inv-muted">El corte guardado en el TMS no incluye la posición de cada artículo. Elige el Excel de existencias de Caribetrans; se lee en tu navegador y no reemplaza ningún dato.</p><p>${picker}</p></div>`
+      + (!file ? `<div class="inv-empty"><h3>Falta el reporte con ubicaciones</h3><p class="inv-muted">El corte guardado en el TMS no incluye la posición de cada artículo. Elige el Excel de existencias de Caribetrans; se lee en tu navegador y no reemplaza ningún dato.</p><p>${picker}</p></div>${historyRead().length?historyView():''}`
         : `${file.bad.length ? `<div class="inv-notice inv-error">${file.bad.length} filas sin código o cantidad quedaron fuera: ${file.bad.slice(0, 10).join(', ')}.</div>` : ''}${!model.adReady ? '<div class="inv-notice">Falta el reporte AD: no se puede calcular el valor.</div>' : ''}${ct && Math.abs(ct.totals.quantity - model.units) > .001 ? `<div class="inv-notice">Este Excel tiene ${num(model.units)} unidades y el corte CT cargado en el TMS (${esc(ct.asOf.split('-').reverse().join('/'))}) tiene ${num(ct.totals.quantity)}. Son extracciones distintas.</div>` : ''}
         <div class="inv-grid"><div class="inv-kpi"><span>Valor a costo AD</span><strong>RD$${num(model.value)}</strong>${rate ? `<small>USD ${num(model.value / rate)}</small>` : ''}</div><div class="inv-kpi"><span>Unidades</span><strong>${num(model.units)}</strong>${model.offUnits ? `<small>${num(model.offUnits)} fuera del mapa, sin posición de rack</small>` : ''}</div><div class="inv-kpi"><span>Artículos</span><strong>${num(model.items.size)}</strong></div><div class="inv-kpi"><span>Artículos sin valoración</span><strong>${num(model.noCost)}</strong><small>${num(model.noCostUnits)} unidades</small></div></div>
-        <div class="count-tabs" role="group" aria-label="Vistas del mapa">${[['mapa', 'Mapa de calor'], ['consolidar', 'Consolidar'], ['codigos', 'Códigos y nombres']].map(([k, l]) => `<button data-invmap="view" data-view="${k}" class="${ui.view === k ? 'active' : ''}" aria-pressed="${ui.view === k}">${l}</button>`).join('')}</div>${{ mapa: mapView, consolidar: consolidateView, codigos: codesView }[ui.view]()}`);
+        <div class="count-tabs" role="group" aria-label="Vistas del mapa">${[['mapa', 'Mapa de calor'], ['consolidar', 'Consolidar'], ['codigos', 'Códigos y nombres']].map(([k, l]) => `<button data-invmap="view" data-view="${k}" class="${ui.view === k ? 'active' : ''}" aria-pressed="${ui.view === k}">${l}</button>`).join('')}</div>${{ mapa: ()=>mapView()+historyView(), consolidar: consolidateView, codigos: codesView }[ui.view]()}`);
   }
 
   function tab() {
@@ -242,6 +357,13 @@
     const b = event.target.closest('[data-invmap]'); if (!b) return;
     if (!permitted()) return;
     const act = b.dataset.invmap, y = scrollY;
+    if (act==='excel') { try { exportExcel(b.dataset.category); } catch(error) { ui.error='No se pudo generar el Excel: '+error.message;render(); } return; }
+    if (act==='pdf') { exportPdf(b.dataset.category); return; }
+    if (act==='category') { const k=b.dataset.category; expanded.has(k)?expanded.delete(k):expanded.add(k); }
+    if (act==='categorymore') { const k=b.dataset.category; limits.set(k,(limits.get(k)||40)+40); }
+    if (act==='expandall') { if(categories.every(c=>expanded.has(c.key))) expanded.clear(); else categories.forEach(c=>expanded.add(c.key)); }
+    if (act==='historymetric') historyMetric=b.dataset.category;
+    if (act==='historyday') historyDay=b.dataset.day;
     if (act === 'open') { ui.open = true; returning = ''; }
     if (act === 'view') { ui.view = b.dataset.view; ui.limit = 40; }
     if (act === 'metric') ui.metric = b.dataset.metric;
@@ -255,10 +377,11 @@
   document.addEventListener('change', event => {
     const t = event.target;
     if (t.id === 'invmapFile' && t.files[0]) load(t.files[0]);
+    if (t.id === 'invmapHistoryRange') { historyRange=Number(t.value);render(); }
     if (t.id === 'invmapPriority') { ui.priority = t.value; ui.limit = 40; rows(); }
-    if (t.id === 'invmapCommented') { ui.commented = t.checked; ui.limit = 40; rows(); }
+    if (t.id === 'invmapCommented') { ui.commented = t.checked; ui.limit = 40; limits.clear(); rows(); }
   });
-  document.addEventListener('input', event => { if (event.target.id === 'invmapSearch') { ui.query = event.target.value; ui.limit = 40; rows(); } });
+  document.addEventListener('input', event => { if (event.target.id === 'invmapSearch') { ui.query = event.target.value; ui.limit = 40; limits.clear(); rows(); } });
 
   /* El TMS redibuja su barra al guardar o sincronizar: se repone la pestaña y se refrescan los comentarios. */
   function watch() {
