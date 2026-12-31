@@ -288,3 +288,16 @@
  #inventoryMapMount .invmap-category-body.invmap-ledger .inv-table .invmap-finding-row td.invmap-qty{text-align:right}
  #inventoryMapMount .invmap-ledger-basic .inv-table .invmap-finding-row td.invmap-amount{text-align:left}
 }
+/* Ancho intermedio de presentación: reservar espacio real para unidades e historial. */
+@media(min-width:781px) and (max-width:1179px){
+ #inventoryMapMount .invmap-ledger-extra .inv-table th:nth-child(1){width:30%}
+ #inventoryMapMount .invmap-ledger-extra .inv-table th:nth-child(2){width:23%}
+ #inventoryMapMount .invmap-ledger-extra .inv-table th:nth-child(3){width:15%}
+ #inventoryMapMount .invmap-ledger-extra .inv-table th:nth-child(4){width:10%}
+ #inventoryMapMount .invmap-ledger-extra .inv-table th:nth-child(5){width:22%}
+ #inventoryMapMount .invmap-ledger-basic .inv-table th:nth-child(1){width:52%}
+ #inventoryMapMount .invmap-ledger-basic .inv-table th:nth-child(2){width:16%}
+ #inventoryMapMount .invmap-ledger-basic .inv-table th:nth-child(3){width:10%}
+ #inventoryMapMount .invmap-ledger-basic .inv-table th:nth-child(4){width:22%}
+ #inventoryMapMount .invmap-row-notes .article-comment-badge{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:10px}
+}
